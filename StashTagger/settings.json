@@ -1,0 +1,22 @@
+// Restart StashTagger after editing.
+// Keys: XButton1, XButton2, Middle (mouse) or a key name such as F6, Insert, Oemtilde, NumPad0.
+{
+  "tagKey": "XButton1",
+  "clearKey": "F8",
+  "toggleQuadKey": "F9",
+  // Alt is the game's pin-popups key and leaves the item popup stuck open, so it isn't used here.
+  "copyChord": "Ctrl+C",
+  // Keys that close the stash or change tab: the game still gets them, and the colours are cleared.
+  "closeKeys": ["Escape", "Space", "Left", "Right"],
+  // false: the first press on a tab only looks at its layout, and the next one labels. One read (screen or clipboard) per press.
+  // true: the first press does both, which Grinding Gear Games' rules don't clearly allow.
+  "scanWithFirstItem": false,
+  // How long the line of text under the stash stays up.
+  "statusMs": 3000,
+  "copyTimeoutMs": 1000,
+  // Nudge the grids, in screen pixels, if the overlay sits slightly off.
+  "stashOffsetX": 0,
+  "stashOffsetY": 0,
+  "inventoryOffsetX": 0,
+  "inventoryOffsetY": 0
+}

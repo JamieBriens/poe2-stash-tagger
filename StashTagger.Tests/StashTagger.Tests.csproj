@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StashTagger\StashTagger.csproj" />
+    <Using Include="System.IO" />
+    <Using Include="Xunit" />
+    <Using Include="StashTagger.Core" />
+    <None Update="Data\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\StashTagger\settings.json" Link="Data\settings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

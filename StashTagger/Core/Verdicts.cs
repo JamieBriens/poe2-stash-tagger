@@ -1,0 +1,36 @@
+namespace StashTagger.Core;
+
+public enum Verdict { Market, Check, Disenchant, Vendor }
+
+/// <summary>Overlay colours, taken from the measured slot backgrounds.</summary>
+public static class FillColors
+{
+    public const double Alpha = 0.4;
+    public static readonly Color NormalSlot = Color.FromArgb(3, 3, 28);
+    public static readonly Color RedSlot = Color.FromArgb(42, 4, 3);
+
+    public static Color Of(Verdict v) => v switch
+    {
+        Verdict.Market => Color.FromArgb(70, 205, 80),
+        Verdict.Check => Color.FromArgb(235, 195, 40),
+        Verdict.Disenchant => Color.FromArgb(175, 80, 215),
+        _ => Color.FromArgb(210, 210, 210),
+    };
+
+    /// <summary>Fill for a slot: on red ones, shifted so that it composites like the same tag on a blue one.</summary>
+    public static Color Fill(Verdict v, bool red)
+    {
+        var c = Of(v);
+        if (red)
+        {
+            const double k = (1 - Alpha) / Alpha;
+            c = Color.FromArgb(
+                Clamp(c.R + k * (NormalSlot.R - RedSlot.R)),
+                Clamp(c.G + k * (NormalSlot.G - RedSlot.G)),
+                Clamp(c.B + k * (NormalSlot.B - RedSlot.B)));
+        }
+        return Color.FromArgb((int)Math.Round(Alpha * 255), c);
+    }
+
+    private static int Clamp(double v) => (int)Math.Round(Math.Clamp(v, 0, 255));
+}

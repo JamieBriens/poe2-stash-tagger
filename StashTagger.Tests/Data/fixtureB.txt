@@ -1,0 +1,17 @@
+Item Class: Quivers
+Rarity: Magic
+Gleaming Volant Quiver of Vanquishing
+--------
+Requires: Level 60
+--------
+Item Level: 75
+--------
+{ Implicit Modifier — Attack, Speed }
+25(20-30)% increased Arrow Speed
+--------
+{ Prefix Modifier "Gleaming" (Tier: 5) — Damage, Physical, Attack }
+Adds 5(5-7) to 11(9-13) Physical Damage to Attacks
+{ Suffix Modifier "of Vanquishing" (Tier: 2) — Life }
+Gain 35(29-40) Life per enemy killed
+--------
+Can only be equipped if you are wielding a Bow.

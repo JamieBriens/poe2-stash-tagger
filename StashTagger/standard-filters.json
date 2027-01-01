@@ -1,0 +1,706 @@
+{
+ "name": "Standard",
+ "otherwise": "Check",
+ "filters": [
+  {
+   "name": "Great boots",
+   "action": "Market",
+   "classes": [
+    "Boots"
+   ],
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Movement Speed",
+       "min": 30
+      }
+     ]
+    },
+    {
+     "match": "AtLeast",
+     "count": 3,
+     "stats": [
+      {
+       "stat": "Maximum Life",
+       "min": 100
+      },
+      {
+       "stat": "Fire Resistance",
+       "min": 30
+      },
+      {
+       "stat": "Cold Resistance",
+       "min": 30
+      },
+      {
+       "stat": "Lightning Resistance",
+       "min": 30
+      },
+      {
+       "stat": "Chaos Resistance",
+       "min": 18
+      },
+      {
+       "stat": "Rarity of Items",
+       "min": 15
+      },
+      {
+       "stat": "Energy Shield",
+       "min": 140
+      },
+      {
+       "stat": "Armour",
+       "min": 300
+      },
+      {
+       "stat": "Evasion",
+       "min": 280
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Great body armour",
+   "action": "Market",
+   "classes": [
+    "Body Armours"
+   ],
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "AtLeast",
+     "count": 4,
+     "stats": [
+      {
+       "stat": "Maximum Life",
+       "min": 150
+      },
+      {
+       "stat": "Fire Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Cold Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Lightning Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Chaos Resistance",
+       "min": 20
+      },
+      {
+       "stat": "Spirit",
+       "min": 50
+      },
+      {
+       "stat": "Armour",
+       "min": 900
+      },
+      {
+       "stat": "Evasion",
+       "min": 800
+      },
+      {
+       "stat": "Energy Shield",
+       "min": 400
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Great helmets, gloves and shields",
+   "action": "Market",
+   "classes": [
+    "Helmets",
+    "Gloves",
+    "Shields",
+    "Bucklers",
+    "Foci"
+   ],
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "AtLeast",
+     "count": 4,
+     "stats": [
+      {
+       "stat": "Maximum Life",
+       "min": 110
+      },
+      {
+       "stat": "Fire Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Cold Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Lightning Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Chaos Resistance",
+       "min": 18
+      },
+      {
+       "stat": "Rarity of Items",
+       "min": 18
+      },
+      {
+       "stat": "Levels to any Skills",
+       "min": 2
+      },
+      {
+       "stat": "Added Physical Damage",
+       "min": 12
+      },
+      {
+       "stat": "Attack Speed",
+       "min": 12
+      },
+      {
+       "stat": "Critical Damage Bonus",
+       "min": 26
+      },
+      {
+       "stat": "Armour",
+       "min": 450
+      },
+      {
+       "stat": "Evasion",
+       "min": 400
+      },
+      {
+       "stat": "Energy Shield",
+       "min": 180
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Great jewellery, belts and quivers",
+   "action": "Market",
+   "classes": [
+    "Rings",
+    "Amulets",
+    "Belts",
+    "Quivers"
+   ],
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "AtLeast",
+     "count": 4,
+     "stats": [
+      {
+       "stat": "Maximum Life",
+       "min": 90
+      },
+      {
+       "stat": "Fire Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Cold Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Lightning Resistance",
+       "min": 32
+      },
+      {
+       "stat": "Chaos Resistance",
+       "min": 18
+      },
+      {
+       "stat": "Rarity of Items",
+       "min": 20
+      },
+      {
+       "stat": "Spirit",
+       "min": 40
+      },
+      {
+       "stat": "Attributes",
+       "min": 50
+      },
+      {
+       "stat": "Added Physical Damage",
+       "min": 14
+      },
+      {
+       "stat": "Added Elemental Damage",
+       "min": 32
+      },
+      {
+       "stat": "Attack Speed",
+       "min": 10
+      },
+      {
+       "stat": "Cast Speed",
+       "min": 20
+      },
+      {
+       "stat": "Critical Hit Chance",
+       "min": 26
+      },
+      {
+       "stat": "Critical Damage Bonus",
+       "min": 26
+      },
+      {
+       "stat": "Levels to any Skills",
+       "min": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Great weapons",
+   "action": "Market",
+   "classes": [
+    "Bows",
+    "Crossbows",
+    "Wands",
+    "Staves",
+    "Quarterstaves",
+    "Sceptres",
+    "Spears",
+    "Flails",
+    "One Hand Maces",
+    "Two Hand Maces",
+    "One Hand Swords",
+    "Two Hand Swords",
+    "One Hand Axes",
+    "Two Hand Axes",
+    "Daggers",
+    "Claws",
+    "Talismans"
+   ],
+   "rarities": [
+    "Magic",
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "AtLeast",
+     "count": 1,
+     "stats": [
+      {
+       "stat": "Physical DPS",
+       "min": 450
+      },
+      {
+       "stat": "Elemental DPS",
+       "min": 450
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Uniques",
+   "action": "Check",
+   "rarities": [
+    "Unique"
+   ]
+  },
+  {
+   "name": "Unidentified",
+   "action": "Check",
+   "identified": false
+  },
+  {
+   "name": "No filters for these yet",
+   "action": "Check",
+   "classes": [
+    "Jewels",
+    "Relics",
+    "Traps",
+    "Trap Tools",
+    "Charms",
+    "Life Flasks",
+    "Mana Flasks",
+    "Fishing Rods"
+   ]
+  },
+  {
+   "name": "Good boots",
+   "action": "Check",
+   "classes": [
+    "Boots"
+   ],
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Movement Speed",
+       "min": 25
+      }
+     ]
+    },
+    {
+     "match": "AtLeast",
+     "count": 3,
+     "stats": [
+      {
+       "stat": "Maximum Life",
+       "min": 70
+      },
+      {
+       "stat": "Fire Resistance",
+       "min": 22
+      },
+      {
+       "stat": "Cold Resistance",
+       "min": 22
+      },
+      {
+       "stat": "Lightning Resistance",
+       "min": 22
+      },
+      {
+       "stat": "Chaos Resistance",
+       "min": 13
+      },
+      {
+       "stat": "Rarity of Items",
+       "min": 12
+      },
+      {
+       "stat": "Energy Shield",
+       "min": 100
+      },
+      {
+       "stat": "Armour",
+       "min": 220
+      },
+      {
+       "stat": "Evasion",
+       "min": 200
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Good body armour",
+   "action": "Check",
+   "classes": [
+    "Body Armours"
+   ],
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "AtLeast",
+     "count": 4,
+     "stats": [
+      {
+       "stat": "Maximum Life",
+       "min": 100
+      },
+      {
+       "stat": "Fire Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Cold Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Lightning Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Chaos Resistance",
+       "min": 15
+      },
+      {
+       "stat": "Spirit",
+       "min": 40
+      },
+      {
+       "stat": "Armour",
+       "min": 600
+      },
+      {
+       "stat": "Evasion",
+       "min": 550
+      },
+      {
+       "stat": "Energy Shield",
+       "min": 250
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Good helmets, gloves and shields",
+   "action": "Check",
+   "classes": [
+    "Helmets",
+    "Gloves",
+    "Shields",
+    "Bucklers",
+    "Foci"
+   ],
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "AtLeast",
+     "count": 4,
+     "stats": [
+      {
+       "stat": "Maximum Life",
+       "min": 75
+      },
+      {
+       "stat": "Fire Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Cold Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Lightning Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Chaos Resistance",
+       "min": 14
+      },
+      {
+       "stat": "Rarity of Items",
+       "min": 12
+      },
+      {
+       "stat": "Levels to any Skills",
+       "min": 2
+      },
+      {
+       "stat": "Added Physical Damage",
+       "min": 8
+      },
+      {
+       "stat": "Attack Speed",
+       "min": 9
+      },
+      {
+       "stat": "Critical Damage Bonus",
+       "min": 18
+      },
+      {
+       "stat": "Armour",
+       "min": 300
+      },
+      {
+       "stat": "Evasion",
+       "min": 270
+      },
+      {
+       "stat": "Energy Shield",
+       "min": 120
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Good jewellery, belts and quivers",
+   "action": "Check",
+   "classes": [
+    "Rings",
+    "Amulets",
+    "Belts",
+    "Quivers"
+   ],
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "AtLeast",
+     "count": 3,
+     "stats": [
+      {
+       "stat": "Maximum Life",
+       "min": 65
+      },
+      {
+       "stat": "Fire Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Cold Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Lightning Resistance",
+       "min": 25
+      },
+      {
+       "stat": "Chaos Resistance",
+       "min": 14
+      },
+      {
+       "stat": "Rarity of Items",
+       "min": 14
+      },
+      {
+       "stat": "Spirit",
+       "min": 35
+      },
+      {
+       "stat": "Attributes",
+       "min": 35
+      },
+      {
+       "stat": "Added Physical Damage",
+       "min": 10
+      },
+      {
+       "stat": "Added Elemental Damage",
+       "min": 22
+      },
+      {
+       "stat": "Attack Speed",
+       "min": 8
+      },
+      {
+       "stat": "Cast Speed",
+       "min": 15
+      },
+      {
+       "stat": "Critical Hit Chance",
+       "min": 20
+      },
+      {
+       "stat": "Critical Damage Bonus",
+       "min": 20
+      },
+      {
+       "stat": "Levels to any Skills",
+       "min": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "+3 skill levels",
+   "action": "Check",
+   "classes": [
+    "Amulets",
+    "Gloves",
+    "Helmets",
+    "Quivers"
+   ],
+   "rarities": [
+    "Magic",
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Levels to any Skills",
+       "min": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Good weapons",
+   "action": "Check",
+   "classes": [
+    "Bows",
+    "Crossbows",
+    "Wands",
+    "Staves",
+    "Quarterstaves",
+    "Sceptres",
+    "Spears",
+    "Flails",
+    "One Hand Maces",
+    "Two Hand Maces",
+    "One Hand Swords",
+    "Two Hand Swords",
+    "One Hand Axes",
+    "Two Hand Axes",
+    "Daggers",
+    "Claws",
+    "Talismans"
+   ],
+   "rarities": [
+    "Magic",
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "AtLeast",
+     "count": 1,
+     "stats": [
+      {
+       "stat": "Physical DPS",
+       "min": 300
+      },
+      {
+       "stat": "Elemental DPS",
+       "min": 300
+      },
+      {
+       "stat": "Levels to any Skills",
+       "min": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Other rares",
+   "action": "Disenchant",
+   "rarities": [
+    "Rare"
+   ]
+  },
+  {
+   "name": "Other normal and magic items",
+   "action": "Vendor",
+   "rarities": [
+    "Normal",
+    "Magic"
+   ]
+  }
+ ]
+}

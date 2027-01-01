@@ -1,0 +1,158 @@
+namespace StashTagger.Core;
+
+/// <summary>Hidden: neither an item background nor an empty slot, so something (usually a popup) is over it.</summary>
+/// Hover: the green the game paints under the item being pointed at.
+public enum CellClass { Empty, Normal, Red, Hidden, Hover }
+
+/// <summary>What one scan keeps of a grid: a class per cell and how much art crosses each cell edge.</summary>
+public sealed class GridScan(Grid grid, CellClass[,] cells, double[,] verticalEdges, double[,] horizontalEdges, bool[,]? red = null)
+{
+    public Grid Grid { get; } = grid;
+    public CellClass[,] Cells { get; } = cells;                   // [col, row]
+    /// <summary>Red slots, remembered even while the game's green highlight covers them.</summary>
+    public bool[,] Red { get; } = red ?? RedCells(cells);
+    public double[,] VerticalEdges { get; } = verticalEdges;      // [line, row], line 0..Cols
+    public double[,] HorizontalEdges { get; } = horizontalEdges;  // [col, line], line 0..Rows
+    private static bool[,] RedCells(CellClass[,] cells)
+    {
+        var red = new bool[cells.GetLength(0), cells.GetLength(1)];
+        for (var c = 0; c < red.GetLength(0); c++)
+            for (var r = 0; r < red.GetLength(1); r++) red[c, r] = cells[c, r] == CellClass.Red;
+        return red;
+    }
+
+    /// <summary>This scan with some areas unknown, because our own labels were over them.</summary>
+    public GridScan Without(IEnumerable<Rectangle> areas)
+    {
+        var cells = (CellClass[,])Cells.Clone();
+        var red = (bool[,])Red.Clone();
+        foreach (var a in areas)
+            for (var c = Math.Max(0, a.Left); c < Math.Min(Grid.Cols, a.Right); c++)
+                for (var r = Math.Max(0, a.Top); r < Math.Min(Grid.Rows, a.Bottom); r++)
+                    (cells[c, r], red[c, r]) = (CellClass.Hidden, false);
+        return new GridScan(Grid, cells, VerticalEdges, HorizontalEdges, red);
+    }
+
+    /// <summary>This scan with everything a later picture of the same grid shows; what that one hides is kept from this one.</summary>
+    public GridScan Merge(GridScan later)
+    {
+        int cols = Grid.Cols, rows = Grid.Rows;
+        bool Shows(GridScan s, int c, int r) => c < 0 || r < 0 || c >= cols || r >= rows || s.Cells[c, r] != CellClass.Hidden;
+        // An edge is only measured properly when both its slots are in view. With one of them under a popup or a label
+        // in each picture, what was measured is the popup: nothing is known, and that must not count as art crossing it.
+        double Edge(double[,] now, double[,] before, int i, int j, Point a, Point b) =>
+            Shows(later, a.X, a.Y) && Shows(later, b.X, b.Y) ? now[i, j] : Shows(this, a.X, a.Y) && Shows(this, b.X, b.Y) ? before[i, j] : 0;
+        var cells = new CellClass[cols, rows];
+        var red = new bool[cols, rows];
+        for (var c = 0; c < cols; c++)
+            for (var r = 0; r < rows; r++)
+            {
+                // The old highlight has moved on; only the later picture's counts.
+                cells[c, r] = later.Cells[c, r] != CellClass.Hidden ? later.Cells[c, r]
+                    : Cells[c, r] == CellClass.Hover ? (Red[c, r] ? CellClass.Red : CellClass.Normal) : Cells[c, r];
+                red[c, r] = later.Cells[c, r] is CellClass.Hidden or CellClass.Hover ? Red[c, r] : later.Red[c, r];
+            }
+        var vertical = new double[cols + 1, rows];
+        var horizontal = new double[cols, rows + 1];
+        for (var k = 0; k <= cols; k++)
+            for (var r = 0; r < rows; r++)
+                vertical[k, r] = Edge(later.VerticalEdges, VerticalEdges, k, r, new(k - 1, r), new(k, r));
+        for (var c = 0; c < cols; c++)
+            for (var k = 0; k <= rows; k++)
+                horizontal[c, k] = Edge(later.HorizontalEdges, HorizontalEdges, c, k, new(c, k - 1), new(c, k));
+        return new GridScan(Grid, cells, vertical, horizontal, red);
+    }
+
+    /// <summary>Could an item at this cell be partly hidden? Items are at most 2 wide and 4 high.</summary>
+    public bool HiddenNear(Point cell)
+    {
+        for (var c = Math.Max(0, cell.X - 1); c <= Math.Min(Grid.Cols - 1, cell.X + 1); c++)
+            for (var r = Math.Max(0, cell.Y - 3); r <= Math.Min(Grid.Rows - 1, cell.Y + 3); r++)
+                if (Cells[c, r] == CellClass.Hidden) return true;
+        return false;
+    }
+
+    public int Occupied => Cells.Cast<CellClass>().Count(c => c is CellClass.Normal or CellClass.Red or CellClass.Hover);
+    public int Hidden => Cells.Cast<CellClass>().Count(c => c == CellClass.Hidden);
+
+    /// <summary>Enough hidden cells for a popup; a few alone are just art filling its cells. Quad cells are a quarter the area.</summary>
+    public bool Covered => Hidden >= (Grid.Kind == GridKind.Quad ? 24 : 6);
+}
+
+public static class ScanAnalyzer
+{
+    public static IReadOnlyList<GridScan> Scan(PixelImage image, DetectionOptions? options = null) =>
+        GridDetector.Detect(image, options).Select(g => Analyze(image, g)).ToList();
+
+    public static GridScan Analyze(PixelImage image, Grid grid)
+    {
+        var scale = image.Height / Geometry.ReferenceHeight;
+        var margin = Math.Max(2, (int)Math.Round(3 * scale));
+        var cells = new CellClass[grid.Cols, grid.Rows];
+        for (var c = 0; c < grid.Cols; c++)
+            for (var r = 0; r < grid.Rows; r++)
+                cells[c, r] = Classify(image, grid.CellRect(c, r), margin, grid.Kind == GridKind.Quad ? 0.04 : 0.12);
+
+        var vertical = new double[grid.Cols + 1, grid.Rows];
+        var horizontal = new double[grid.Cols, grid.Rows + 1];
+        // The outside of the grid is always a border, so those edges stay at zero.
+        for (var k = 1; k < grid.Cols; k++)
+            for (var r = 0; r < grid.Rows; r++)
+                vertical[k, r] = Crossing(image, grid.X + k * grid.Pitch, grid.Y + r * grid.Pitch, grid.Pitch, margin, true);
+        for (var c = 0; c < grid.Cols; c++)
+            for (var k = 1; k < grid.Rows; k++)
+                horizontal[c, k] = Crossing(image, grid.Y + k * grid.Pitch, grid.X + c * grid.Pitch, grid.Pitch, margin, false);
+        return new GridScan(grid, cells, vertical, horizontal);
+    }
+
+    private static bool IsBlue(int r, int g, int b) => r <= 12 && g <= 12 && b is >= 19 and <= 40;
+    private static bool IsGreen(int r, int g, int b) => r <= 12 && b <= 12 && g is >= 19 and <= 40;
+    private static bool IsRed(int r, int g, int b) => r is >= 30 and <= 55 && g <= 13 && b <= 13;
+
+    /// <param name="least">Share of background that proves an item. Popup text alone can reach about 0.11, but art
+    /// fills small quad cells more, so those need a lower bar.</param>
+    private static CellClass Classify(PixelImage image, RectangleF cell, int margin, double least)
+    {
+        int blue = 0, red = 0, green = 0, bright = 0, total = 0;
+        double light = 0;
+        for (var y = Math.Max(0, (int)cell.Top + margin); y < Math.Min(image.Height, (int)cell.Bottom - margin); y++)
+            for (var x = Math.Max(0, (int)cell.Left + margin); x < Math.Min(image.Width, (int)cell.Right - margin); x++)
+            {
+                var (r, g, b) = image.Rgb(x, y);
+                if (IsBlue(r, g, b)) blue++;
+                else if (IsRed(r, g, b)) red++;
+                else if (IsGreen(r, g, b)) green++;
+                var l = (r + g + b) / 3.0;
+                light += l;
+                if (l > 16) bright++;
+                total++;
+            }
+        if (total == 0) return CellClass.Hidden;
+        if (green >= total * least && green > blue + red) return CellClass.Hover;
+        // An empty slot is an even, very dark grey (about 6 on average, never bright).
+        if (blue + red < total * least)
+            return light / total is >= 3.5 and <= 10 && bright < total * 0.03 ? CellClass.Empty : CellClass.Hidden;
+        return red > blue ? CellClass.Red : CellClass.Normal;
+    }
+
+    /// <summary>
+    /// Share of an edge with art on both sides of the line, that is art running across it. Art that merely
+    /// comes close on one side belongs to one item and says nothing about the border.
+    /// </summary>
+    private static double Crossing(PixelImage image, double line, double from, double length, int margin, bool vertical)
+    {
+        bool Art(int across, int along)
+        {
+            var (x, y) = vertical ? (across, along) : (along, across);
+            if (x < 0 || y < 0 || x >= image.Width || y >= image.Height) return false;
+            var (r, g, b) = image.Rgb(x, y);
+            return !IsBlue(r, g, b) && !IsRed(r, g, b) && !IsGreen(r, g, b);
+        }
+
+        int crossed = 0, total = 0;
+        var centre = (int)Math.Round(line - 0.5);
+        for (var along = (int)from + margin; along < (int)(from + length) - margin; along++, total++)
+            if (Art(centre - margin, along) && Art(centre + margin, along)) crossed++;
+        return total == 0 ? 0 : crossed / (double)total;
+    }
+}

@@ -1,0 +1,654 @@
+{
+"Acrid Wand": [
+1,
+3
+],
+"Aged Tower Shield": [
+2,
+4
+],
+"Ancestor Tower Shield": [
+2,
+4
+],
+"Attuned Wand": [
+1,
+3
+],
+"Aureate Targe": [
+2,
+3
+],
+"Avian Targe": [
+2,
+3
+],
+"Baroque Targe": [
+2,
+3
+],
+"Barricade Tower Shield": [
+2,
+4
+],
+"Blacksteel Crest Shield": [
+2,
+3
+],
+"Blacksteel Tower Shield": [
+2,
+4
+],
+"Blazon Crest Shield": [
+2,
+3
+],
+"Bone Wand": [
+1,
+3
+],
+"Braced Tower Shield": [
+2,
+4
+],
+"Bulwark Tower Shield": [
+2,
+4
+],
+"Carved Targe": [
+2,
+3
+],
+"Chiseled Targe": [
+2,
+3
+],
+"Crescent Targe": [
+2,
+3
+],
+"Critical Wand": [
+1,
+3
+],
+"Crucible Tower Shield": [
+2,
+4
+],
+"Cultist Tower Shield": [
+2,
+4
+],
+"Defiant Tower Shield": [
+2,
+4
+],
+"Deified Crest Shield": [
+2,
+3
+],
+"Dekharan Crest Shield": [
+2,
+3
+],
+"Descry Crest Shield": [
+2,
+3
+],
+"Dueling Wand": [
+1,
+3
+],
+"Effigial Tower Shield": [
+2,
+4
+],
+"Emblem Crest Shield": [
+2,
+3
+],
+"Empyreal Crest Shield": [
+2,
+3
+],
+"Engraved Crest Shield": [
+2,
+3
+],
+"Feathered Targe": [
+2,
+3
+],
+"Fortress Tower Shield": [
+2,
+4
+],
+"Frigid Wand": [
+1,
+3
+],
+"Fur-lined Targe": [
+2,
+3
+],
+"Galvanic Wand": [
+1,
+3
+],
+"Glacial Fortress": [
+2,
+4
+],
+"Glowering Crest Shield": [
+2,
+3
+],
+"Golden Flame": [
+2,
+3
+],
+"Golden Shield": [
+2,
+4
+],
+"Golden Targe": [
+2,
+3
+],
+"Goldworked Tower Shield": [
+2,
+4
+],
+"Grand Targe": [
+2,
+3
+],
+"Hardwood Targe": [
+2,
+3
+],
+"Heraldric Tower Shield": [
+2,
+4
+],
+"Intricate Crest Shield": [
+2,
+3
+],
+"Ironwood Targe": [
+2,
+3
+],
+"Jingling Crest Shield": [
+2,
+3
+],
+"Mammoth Targe": [
+2,
+3
+],
+"Mercenary Targe": [
+2,
+3
+],
+"Metalworked Tower Shield": [
+2,
+4
+],
+"Mosaic Targe": [
+2,
+3
+],
+"Noble Tower Shield": [
+2,
+4
+],
+"Offering Wand": [
+1,
+3
+],
+"Omen Crest Shield": [
+2,
+3
+],
+"Painted Crest Shield": [
+2,
+3
+],
+"Painted Tower Shield": [
+2,
+4
+],
+"Pelage Targe": [
+2,
+3
+],
+"Phalanx Tower Shield": [
+2,
+4
+],
+"Polished Targe": [
+2,
+3
+],
+"Primordial Wand": [
+1,
+3
+],
+"Quartered Crest Shield": [
+2,
+3
+],
+"Rampart Tower Shield": [
+2,
+4
+],
+"Royal Tower Shield": [
+2,
+4
+],
+"Runeforged Ancestor Tower Shield": [
+2,
+4
+],
+"Runeforged Aureate Targe": [
+2,
+3
+],
+"Runeforged Avian Targe": [
+2,
+3
+],
+"Runeforged Baroque Targe": [
+2,
+3
+],
+"Runeforged Barricade Tower Shield": [
+2,
+4
+],
+"Runeforged Blacksteel Crest Shield": [
+2,
+3
+],
+"Runeforged Blacksteel Tower Shield": [
+2,
+4
+],
+"Runeforged Blazon Crest Shield": [
+2,
+3
+],
+"Runeforged Braced Tower Shield": [
+2,
+4
+],
+"Runeforged Bulwark Tower Shield": [
+2,
+4
+],
+"Runeforged Carved Targe": [
+2,
+3
+],
+"Runeforged Chiseled Targe": [
+2,
+3
+],
+"Runeforged Crescent Targe": [
+2,
+3
+],
+"Runeforged Crucible Tower Shield": [
+2,
+4
+],
+"Runeforged Defiant Tower Shield": [
+2,
+4
+],
+"Runeforged Deified Crest Shield": [
+2,
+3
+],
+"Runeforged Dekharan Crest Shield": [
+2,
+3
+],
+"Runeforged Effigial Tower Shield": [
+2,
+4
+],
+"Runeforged Emblem Crest Shield": [
+2,
+3
+],
+"Runeforged Empyreal Crest Shield": [
+2,
+3
+],
+"Runeforged Feathered Targe": [
+2,
+3
+],
+"Runeforged Fortress Tower Shield": [
+2,
+4
+],
+"Runeforged Glowering Crest Shield": [
+2,
+3
+],
+"Runeforged Golden Targe": [
+2,
+3
+],
+"Runeforged Goldworked Tower Shield": [
+2,
+4
+],
+"Runeforged Grand Targe": [
+2,
+3
+],
+"Runeforged Hardwood Targe": [
+2,
+3
+],
+"Runeforged Heraldric Tower Shield": [
+2,
+4
+],
+"Runeforged Intricate Crest Shield": [
+2,
+3
+],
+"Runeforged Jingling Crest Shield": [
+2,
+3
+],
+"Runeforged Mammoth Targe": [
+2,
+3
+],
+"Runeforged Mosaic Targe": [
+2,
+3
+],
+"Runeforged Noble Tower Shield": [
+2,
+4
+],
+"Runeforged Omen Crest Shield": [
+2,
+3
+],
+"Runeforged Painted Tower Shield": [
+2,
+4
+],
+"Runeforged Pelage Targe": [
+2,
+3
+],
+"Runeforged Phalanx Tower Shield": [
+2,
+4
+],
+"Runeforged Polished Targe": [
+2,
+3
+],
+"Runeforged Quartered Crest Shield": [
+2,
+3
+],
+"Runeforged Rampart Tower Shield": [
+2,
+4
+],
+"Runeforged Royal Tower Shield": [
+2,
+4
+],
+"Runeforged Sectarian Crest Shield": [
+2,
+3
+],
+"Runeforged Seer Crest Shield": [
+2,
+3
+],
+"Runeforged Sekheman Crest Shield": [
+2,
+3
+],
+"Runeforged Sigil Crest Shield": [
+2,
+3
+],
+"Runeforged Soaring Targe": [
+2,
+3
+],
+"Runeforged Splintered Tower Shield": [
+2,
+4
+],
+"Runeforged Stoic Crest Shield": [
+2,
+3
+],
+"Runeforged Stone Targe": [
+2,
+3
+],
+"Runeforged Stone Tower Shield": [
+2,
+4
+],
+"Runeforged Stratified Targe": [
+2,
+3
+],
+"Runeforged Studded Targe": [
+2,
+3
+],
+"Runeforged Tawhoan Tower Shield": [
+2,
+4
+],
+"Runeforged Vaal Crest Shield": [
+2,
+3
+],
+"Runeforged Vaal Tower Shield": [
+2,
+4
+],
+"Runeforged Wayward Crest Shield": [
+2,
+3
+],
+"Runemastered Barricade Tower Shield": [
+2,
+4
+],
+"Runemastered Blacksteel Tower Shield": [
+2,
+4
+],
+"Runemastered Blazon Crest Shield": [
+2,
+3
+],
+"Runemastered Braced Tower Shield": [
+2,
+4
+],
+"Runemastered Crescent Targe": [
+2,
+3
+],
+"Runemastered Crucible Tower Shield": [
+2,
+4
+],
+"Runemastered Deified Crest Shield": [
+2,
+3
+],
+"Runemastered Effigial Tower Shield": [
+2,
+4
+],
+"Runemastered Emblem Crest Shield": [
+2,
+3
+],
+"Runemastered Glacial Fortress": [
+2,
+4
+],
+"Runemastered Hardwood Targe": [
+2,
+3
+],
+"Runemastered Heraldric Tower Shield": [
+2,
+4
+],
+"Runemastered Intricate Crest Shield": [
+2,
+3
+],
+"Runemastered Jingling Crest Shield": [
+2,
+3
+],
+"Runemastered Omen Crest Shield": [
+2,
+3
+],
+"Runemastered Painted Tower Shield": [
+2,
+4
+],
+"Runemastered Rampart Tower Shield": [
+2,
+4
+],
+"Runemastered Runic Fork": [
+2,
+3
+],
+"Runemastered Sigil Crest Shield": [
+2,
+3
+],
+"Runemastered Splintered Tower Shield": [
+2,
+4
+],
+"Runemastered Vaal Tower Shield": [
+2,
+4
+],
+"Runemastered Venerable Defender": [
+2,
+3
+],
+"Runic Fork": [
+2,
+3
+],
+"Searing Wand": [
+1,
+3
+],
+"Sectarian Crest Shield": [
+2,
+3
+],
+"Seer Crest Shield": [
+2,
+3
+],
+"Sekheman Crest Shield": [
+2,
+3
+],
+"Sigil Crest Shield": [
+2,
+3
+],
+"Siphoning Wand": [
+1,
+3
+],
+"Soaring Targe": [
+2,
+3
+],
+"Splintered Tower Shield": [
+2,
+4
+],
+"Stoic Crest Shield": [
+2,
+3
+],
+"Stone Targe": [
+2,
+3
+],
+"Stone Tower Shield": [
+2,
+4
+],
+"Stratified Targe": [
+2,
+3
+],
+"Studded Targe": [
+2,
+3
+],
+"Tawhoan Tower Shield": [
+2,
+4
+],
+"Torture Wand": [
+1,
+3
+],
+"Twisted Wand": [
+1,
+3
+],
+"Vaal Crest Shield": [
+2,
+3
+],
+"Vaal Tower Shield": [
+2,
+4
+],
+"Venerable Defender": [
+2,
+3
+],
+"Volatile Wand": [
+1,
+3
+],
+"Wayward Crest Shield": [
+2,
+3
+],
+"Withered Wand": [
+1,
+3
+]
+}

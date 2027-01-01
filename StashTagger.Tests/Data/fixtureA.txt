@@ -1,0 +1,25 @@
+Item Class: Body Armours
+Rarity: Rare
+Viper Sanctuary
+Death Mantle
+--------
+Armour: 459 (augmented)
+Energy Shield: 128 (augmented)
+--------
+Requires: Level 75, 67 Str, 67 Int
+--------
+Item Level: 75
+--------
+{ Implicit Modifier — Elemental, Fire, Cold, Lightning, Resistance }
++1% to all Maximum Elemental Resistances
+--------
+{ Prefix Modifier "Rapturous" (Tier: 2) — Life }
++219(200-224) to maximum Life
+{ Prefix Modifier "Spiked" (Tier: 3) — Damage, Physical }
+55(40-60) to 61(61-92) Physical Thorns damage
+{ Prefix Modifier "Inculcated" (Tier: 4) — Armour, Energy Shield }
+68(68-79)% increased Armour and Energy Shield
+{ Suffix Modifier "of the Ice" (Tier: 2) — Elemental, Cold, Resistance }
++40(36-40)% to Cold Resistance
+{ Suffix Modifier "of Obsidian Skin" (Tier: 1) }
++300(254-304) to Stun Threshold
