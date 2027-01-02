@@ -13,6 +13,8 @@ public sealed class AppOptions
     public bool StashLabels { get; set; } = true;
     /// <summary>Also after a click in a town or hideout, as that is how the stash is opened.</summary>
     public bool StashLabelsOnClick { get; set; } = true;
+    /// <summary>Values beside the rewards of an expedition stone.</summary>
+    public bool RewardValues { get; set; } = true;
     /// <summary>The list of keys beside the mouse.</summary>
     public bool KeyHints { get; set; } = true;
     /// <summary>The kinds there is no tab for.</summary>

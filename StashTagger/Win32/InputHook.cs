@@ -16,6 +16,7 @@ internal sealed class InputHook : IDisposable
     private readonly IReadOnlySet<int> _closeKeys;
     private readonly Action<Keys> _closing;
     private readonly Action<Point, bool> _clicked;
+    private readonly Action _leaving; // some key or button went to the game; which one isn't passed on
     private readonly HashSet<int> _closeKeysDown = []; // a held key repeats, but closes only one thing
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _ready = new();
@@ -24,9 +25,9 @@ internal sealed class InputHook : IDisposable
     private Exception? _failure;
 
     public InputHook(TriggerState state, Func<bool> gameForeground, Action<TriggerAction, Point> post,
-        IReadOnlySet<int> closeKeys, Action<Keys> closing, Action<Point, bool> clicked)
+        IReadOnlySet<int> closeKeys, Action<Keys> closing, Action<Point, bool> clicked, Action leaving)
     {
-        (_closeKeys, _closing, _clicked) = (closeKeys, closing, clicked);
+        (_closeKeys, _closing, _clicked, _leaving) = (closeKeys, closing, clicked, leaving);
         (_state, _gameForeground, _post) = (state, gameForeground, post);
         _thread = new Thread(Run) { IsBackground = true, Name = "input hooks" };
         _thread.SetApartmentState(ApartmentState.STA);
@@ -83,6 +84,8 @@ internal sealed class InputHook : IDisposable
                     _post(a, at);
                 }
                 if (swallow) return 1;
+                // A key already down is only repeating: one held for voice chat, say. With the Windows key it isn't for the game.
+                if (!injected && InputCodes.MayLeave((int)data.VkCode) && !Held((Keys)data.VkCode) && !Held(Keys.LWin) && !Held(Keys.RWin) && _gameForeground()) _leaving();
                 if (!injected && _closeKeys.Contains((int)data.VkCode) && _closeKeysDown.Add((int)data.VkCode) && _gameForeground())
                     _closing((Keys)data.VkCode);
             }
@@ -100,6 +103,7 @@ internal sealed class InputHook : IDisposable
         var message = (int)wParam;
         if (code >= 0 && message == Native.WM_LBUTTONDOWN && _gameForeground())
             _clicked(Marshal.PtrToStructure<Native.MouseHook>(lParam).Pt, TriggerState.OpensMarket(Held(Keys.ShiftKey), Held(Keys.ControlKey), Held(Keys.Menu))); // never swallowed
+        if (code >= 0 && message == Native.WM_RBUTTONDOWN && _gameForeground()) _leaving();
         if (code >= 0 && message is Native.WM_XBUTTONDOWN or Native.WM_XBUTTONUP or Native.WM_MBUTTONDOWN or Native.WM_MBUTTONUP)
         {
             var data = Marshal.PtrToStructure<Native.MouseHook>(lParam);
@@ -111,6 +115,7 @@ internal sealed class InputHook : IDisposable
                 var (swallow, action) = _state.Down(button, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey), Held(Keys.Menu));
                 if (action is { } a) _post(a, data.Pt);
                 if (swallow) return 1;
+                if (!injected && _gameForeground()) _leaving();
             }
             else if (_state.Up(button, injected))
                 return 1;

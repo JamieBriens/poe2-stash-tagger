@@ -129,7 +129,20 @@ doesn't say which affinities you have set. Icons are kept in `%APPDATA%\StashTag
 - Ctrl + side button: one copy and one clipboard read, then one market search (a second if that finds next to nothing). No screen read.
 - Holding a button does nothing more. No clicks, no mouse movement, no game memory. The only game file read is its
   log, for the area name (see Currency for stash tabs). The
-  only network use is the market search below and the update check; both can be turned off. The tag replaces what was on your clipboard.
+  only network use is the market search below, the values on expedition stones and the update check; all can be turned off. The tag replaces what was on your clipboard.
+
+## Expedition stones
+
+With the list of rewards of a stone open (Runeshape Combinations), press the **side button** anywhere. Each reward gets its value at the
+edge of the panel, for the whole stack, and the best is gold. They go away as soon as you press any other key or
+mouse button, as walking off closes the panel, or after half a minute.
+
+- It takes one picture and copies nothing. The names are read from the picture by Windows' own text recognition, on your computer.
+- Values come from poe.ninja, which takes them from the game's currency exchange. A list is kept for an hour, also when you restart, so
+  most presses ask for nothing. Only the league's name and the kind of currency are sent. After a failure it waits five minutes.
+- "60 ex each" is the value of one: the number in front of that reward couldn't be read for certain.
+- "-" has no known value there, such as gear. "?" means poe.ninja couldn't be reached.
+- Turn it off in the tray menu: **Show what expedition stone rewards are worth**.
 
 ## Filters
 

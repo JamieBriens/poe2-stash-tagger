@@ -5,7 +5,7 @@ using StashTagger.Core;
 namespace StashTagger.Win32;
 
 /// <summary>The trade site, and with the update check the only use of the network. Says who it is, and sends nothing about the user.</summary>
-internal sealed class TradeSite : ITradeSite, IDisposable
+public sealed class TradeSite : ITradeSite, IDisposable
 {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 4 << 20 };
 

@@ -40,7 +40,7 @@ public sealed record Tag(GridKind Grid, Rectangle Cells, Verdict Verdict, bool R
 public sealed class Controller(
     IScreenSource screen, IClipboardSource clipboard, ICopySender copy, IOverlayView overlay,
     IOneShot timeout, Func<Size> clientSize, Settings settings, Func<FilterSet> filters,
-    IOneShot? fade = null, IconMemory? icons = null, Func<string, bool>? hasTab = null, Func<Point>? mouse = null)
+    IOneShot? fade = null, IconMemory? icons = null, Func<string, bool>? hasTab = null, Func<Point>? mouse = null, Func<ITextReader?>? reader = null)
 {
     private const string PopupWarning = "A popup is covering some slots.";
 
@@ -60,6 +60,8 @@ public sealed class Controller(
     private bool _stale; // the user has clicked since the last picture, so items may have moved
     private (GridKind Grid, Point Cell)? _refused; // the item here didn't fit: what is remembered of it may be wrong
     private string _status = "";
+    private IReadOnlyList<Reward> _rewards = [];
+    private const int RewardsStayMs = 30000; // walking away closes the panel, and nothing tells us so
 
     public StashMode Mode { get; private set; } = StashMode.Auto;
     public IReadOnlyList<Tag> Tags => _tags;
@@ -71,6 +73,10 @@ public sealed class Controller(
     /// <summary>An item was given a label by a press, and whether that press asked for its price too.</summary>
     public event Action<Tag, bool>? Labelled;
     public string Status => _status;
+    /// <summary>The rewards of an expedition stone, while their values show.</summary>
+    public IReadOnlyList<Reward> Rewards => _rewards;
+    /// <summary>A press found the rewards of an expedition stone. Nothing is copied: their names were read from the picture.</summary>
+    public event Action<IReadOnlyList<Reward>>? RewardsFound;
 
     public bool Shows(ParsedItem item) => _tags.Any(t => ReferenceEquals(t.Item, item));
 
@@ -85,6 +91,36 @@ public sealed class Controller(
         _tags[at] = _tags[at] with { Price = price, Worth = worth, Verdict = worth is { } w ? FilterEngine.Priced(item, filters(), w) : _tags[at].Verdict };
         Redraw(false);
     }
+
+    /// <summary>Puts values on the rewards, if it is still those that show.</summary>
+    public void SetRewards(IReadOnlyList<Reward> found, IReadOnlyList<Reward> valued)
+    {
+        if (_rewards.Count == 0 || !_rewards.Select(r => (r.Name, r.At)).SequenceEqual(found.Select(r => (r.Name, r.At)))) return;
+        _rewards = valued;
+        Redraw(false);
+    }
+
+    private bool FindRewards(PixelImage image)
+    {
+        if (!RewardPanel.Likely(image) || reader?.Invoke() is not { } text || RewardPanel.Read(image, text) is not { Count: > 0 } found) return false;
+        Forget(new Size(image.Width, image.Height));
+        (_rewards, _noGrid, _status) = (found, false, "");
+        timeout.Start(RewardsStayMs, DropRewards);
+        Redraw();
+        RewardsFound?.Invoke(found);
+        return true;
+    }
+
+    /// <summary>A key or button went to the game. Walking, rolling or a skill closes a stone's rewards, and looking whether it did would take another picture.</summary>
+    public void Leaving() => DropRewards();
+
+    private void DropRewards()
+    {
+        if (_rewards.Count == 0) return;
+        _rewards = [];
+        Redraw(false);
+    }
+
     /// <summary>What is at a point, for the key hints. Only looks up what earlier presses found: reads nothing.</summary>
     public HintKind? Under(Point p)
     {
@@ -116,6 +152,7 @@ public sealed class Controller(
     public void Handle(TriggerAction action, Point cursor)
     {
         if (Pending) return;
+        DropRewards();
         if (action != TriggerAction.LookUp) _atMarket = false; // back to the items, however the market was closed
         switch (action)
         {
@@ -155,6 +192,7 @@ public sealed class Controller(
     /// </summary>
     public void InventoryKey()
     {
+        DropRewards();
         if (Pending || _atMarket || icons == null || hasTab == null || !StashTabs.Kinds.Any(hasTab)) return;
         if (Look() is not { } image) return;
         var found = ScanAnalyzer.Scan(image, settings.Detection(Mode)).Where(s => s.Grid.Detected).ToList();
@@ -198,6 +236,7 @@ public sealed class Controller(
     public void Clicked(Point p, bool market = false)
     {
         _noGrid = false;
+        DropRewards(); // choosing a rune changes the list
         if (_tags.Count == 0 && _scan == null && _pending == null) return;
         if (_atMarket) return; // the click is on the market, not on what lies under it
         if (market)
@@ -484,6 +523,7 @@ public sealed class Controller(
         // Anywhere but the stash and inventory it may be a ritual reward or a dealer's item, so the copy goes out too;
         // with no item under the mouse the game simply ignores it.
         Scan(cursor, settings.ScanWithFirstItem ? SendCopy : null);
+        if (_rewards.Count > 0) return;
         if (settings.ScanWithFirstItem) Await(cursor, size);
     }
 
@@ -495,6 +535,7 @@ public sealed class Controller(
     private void LookAgainAndTag(Point cursor, Size size, bool search)
     {
         var image = Look(SendCopy);
+        if (_rewards.Count > 0) return; // the stash was closed without a sign, and a stone's rewards are there now
         if (image == null) SendCopy();
         else if (!search)
         {
@@ -576,6 +617,7 @@ public sealed class Controller(
     {
         var (shown, image) = (_shown, screen.Capture());
         if (image == null) return null;
+        if (captured != null && FindRewards(image)) return image;
         captured?.Invoke();
         return shown == null || shown.Size != new Size(image.Width, image.Height) ? image : OverlayRenderer.Undo(image, shown);
     }
@@ -622,6 +664,7 @@ public sealed class Controller(
         {
             _status = "Scan failed: couldn't capture the game window";
         }
+        else if (FindRewards(image)) return;
         else
         {
             captured?.Invoke();
@@ -665,6 +708,7 @@ public sealed class Controller(
     private void Clear()
     {
         _tags.Clear();
+        _rewards = [];
         _status = "";
         Redraw();
     }
@@ -697,7 +741,7 @@ public sealed class Controller(
             .Where(x => x.Grid != null || x.Tag.At != null)
             .Select(x => new DrawnTag(x.Tag.At ?? x.Grid!.CellRect(x.Tag.Cells.X, x.Tag.Cells.Y, x.Tag.Cells.Width, x.Tag.Cells.Height), x.Tag.Verdict, x.Tag.Red, x.Tag.Price, x.Tag.Grid == GridKind.Window))
             .ToList();
-        _shown = _atMarket || drawn.Count == 0 && _status.Length == 0 ? null : new Scene(size, drawn, _status, StatusAt(grids, size));
+        _shown = _atMarket || drawn.Count == 0 && _rewards.Count == 0 && _status.Length == 0 ? null : new Scene(size, drawn, _status, StatusAt(grids, size)) { Rewards = _rewards };
         overlay.Show(_shown);
     }
 

@@ -27,6 +27,7 @@ internal sealed class TrayApp : ApplicationContext
     private const string Disclaimer = "This product isn't affiliated with or endorsed by Grinding Gear Games in any way.";
     private static readonly string SearchesPath = Path.Combine(AppOptions.DataFolder, "searches.json");
 
+    private static readonly string ValuesPath = Path.Combine(AppOptions.DataFolder, "values.json");
     private static readonly string IconsPath = Path.Combine(AppOptions.DataFolder, "icons.json");
 
     private readonly AppOptions _appOptions = AppOptions.Load();
@@ -61,6 +62,9 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add("Filters...", null, (_, _) => OpenFilters());
         menu.Items.Add("Keys and settings...", null, (_, _) => OpenSettings());
         menu.Items.Add(StashMenu());
+        var rewards = new ToolStripMenuItem("Show what expedition stone rewards are worth") { CheckOnClick = true, Checked = _appOptions.RewardValues };
+        rewards.CheckedChanged += (_, _) => { _appOptions.RewardValues = rewards.Checked; _appOptions.Save(); };
+        menu.Items.Add(rewards);
         var hints = new ToolStripMenuItem("Show keys beside the mouse") { CheckOnClick = true, Checked = _appOptions.KeyHints };
         hints.CheckedChanged += (_, _) => { _appOptions.KeyHints = hints.Checked; _appOptions.Save(); };
         menu.Items.Add(hints);
@@ -98,12 +102,16 @@ internal sealed class TrayApp : ApplicationContext
                 [InputCodes.Parse(settings.ClearKey)] = TriggerAction.Clear,
                 [InputCodes.Parse(settings.ToggleQuadKey)] = TriggerAction.ToggleQuad,
             };
+            var text = new WindowsText();
+            var values = new CurrencyValues(_site, () => DateTime.UtcNow);
+            values.KeepIn(Kept(ValuesPath), kept => Keep(ValuesPath, kept));
             var controller = _controller = new Controller(new ScreenCapture(_game, () => _hints?.OutOfThePicture()), _clipboard, new CopySender(settings.CopyChord),
                 _overlay, new OneShot(), () => _game.Client.Size, settings, () => _store.Active, new OneShot(),
                 new IconMemory(Kept(IconsPath), text => Keep(IconsPath, text)), _appOptions.HasTab,
-                () => Native.GetCursorPos(out var p) ? new Point(p.X - _game.Client.X, p.Y - _game.Client.Y) : default);
+                () => Native.GetCursorPos(out var p) ? new Point(p.X - _game.Client.X, p.Y - _game.Client.Y) : default, () => _appOptions.RewardValues ? text : null);
             _hints = new HintWindow(_game, p => _trade?.IsMouseOver == true ? null : controller.Under(p), settings.TagKey, settings.ClearKey);
             controller.LookedUp += ShowMarket;
+            controller.RewardsFound += async found => await values.Fill(found, _tradeOptions.League, valued => controller.SetRewards(found, valued));
             LabelPrices.Start(controller, _search, () => _store.Active, _tradeOptions);
             _clipboard.Changed += controller.ClipboardChanged;
             _clipboard.Changed += () => _window?.ItemChanged(); // shows the item just read; reads nothing itself
@@ -140,7 +148,8 @@ internal sealed class TrayApp : ApplicationContext
                     // The stash opens with a click, and the inventory with it. One picture per click, never outside towns and hideouts.
                     if (!market && _appOptions is { StashLabels: true, StashLabelsOnClick: true } && controller.MayHaveOpened && log.InTown(_game.Log))
                         opening.Start(800, () => { if (!controller.MayHaveOpened) return; _game.Refresh(); controller.InventoryKey(); });
-                }));
+                }),
+                () => { if (controller.Rewards.Count > 0) _overlay.BeginInvoke(controller.Leaving); });
         }
         catch (Exception e)
         {

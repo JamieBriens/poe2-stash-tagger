@@ -5,6 +5,11 @@ public enum TriggerAction { Tag, TagAndPrice, Scan, Clear, ToggleQuad, OpenFilte
 /// <summary>A mouse button or a key, as the hooks report them (virtual key codes cover both).</summary>
 public static class InputCodes
 {
+    /// <summary>Whether a key may walk, roll, use a skill or close something. Not the ones held with others, nor those for sound and screenshots.</summary>
+    public static bool MayLeave(int code) => (Keys)code is not (Keys.ShiftKey or Keys.LShiftKey or Keys.RShiftKey or Keys.ControlKey or Keys.LControlKey or Keys.RControlKey
+        or Keys.Menu or Keys.LMenu or Keys.RMenu or Keys.LWin or Keys.RWin or Keys.PrintScreen or Keys.CapsLock or Keys.NumLock or Keys.Scroll
+        or (>= Keys.VolumeMute and <= Keys.MediaPlayPause));
+
     public static int Parse(string name) =>
         name.Trim().ToLowerInvariant() switch
         {

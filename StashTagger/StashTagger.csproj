@@ -6,7 +6,7 @@
     <UseWPF>true</UseWPF>
     <EnableCompressionInSingleFile Condition="'$(PublishSingleFile)' == 'true'">true</EnableCompressionInSingleFile>
     <!-- The next release. Test builds are candidates of it: tools/make_setup.sh adds -rc.1, -rc.2 and so on. -->
-    <VersionPrefix>1.2.0</VersionPrefix>
+    <VersionPrefix>1.3.0</VersionPrefix>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>StashTagger</Product>
     <Company>JamieBriens</Company>

@@ -10,7 +10,10 @@ public sealed record DrawnTag(RectangleF Area, Verdict Verdict, bool Red, string
     public string Word => Shop && Verdict is (Verdict.Disenchant or Verdict.Vendor) ? "Skip" : Verdict.ToString();
 }
 
-public sealed record Scene(Size Size, IReadOnlyList<DrawnTag> Tags, string Status, PointF StatusAt);
+public sealed record Scene(Size Size, IReadOnlyList<DrawnTag> Tags, string Status, PointF StatusAt)
+{
+    public IReadOnlyList<Reward> Rewards { get; init; } = [];
+}
 
 /// <summary>Draws a scene into a premultiplied-alpha bitmap the size of the game client area.</summary>
 public static class OverlayRenderer
@@ -34,6 +37,7 @@ public static class OverlayRenderer
             DrawWord(g, tag, area, line, scale);
             DrawPrice(g, tag, area, line, scale);
         }
+        foreach (var reward in scene.Rewards) DrawReward(g, reward, scene.Size.Height);
         DrawStatus(g, scene, scale);
         return bitmap;
     }
@@ -132,6 +136,21 @@ public static class OverlayRenderer
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAlias;
         g.DrawString(tag.Price, font, Brushes.White, strip.Left + 2, strip.Top + (strip.Height - wide.Height) / 2, StringFormat.GenericTypographic);
+    }
+
+    /// <summary>Just the value, like a tag sticking out of the panel: clear of the runes and the names, which are what one chooses by.</summary>
+    private static void DrawReward(Graphics g, Reward reward, int height)
+    {
+        using var font = WordFont(Math.Max(11, 0.0165f * height));
+        var wide = g.MeasureString(reward.Shown, font, PointF.Empty, StringFormat.GenericTypographic);
+        var (pad, high) = (0.006f * height, 0.029f * height);
+        var tag = Rectangle.Round(new RectangleF(RewardPanel.PanelRight * height, reward.At.Y + reward.At.Height / 2 - high / 2, wide.Width + pad * 2, high));
+        g.SmoothingMode = SmoothingMode.None;
+        Fill(g, Color.FromArgb(235, 0, 0, 0), tag);
+        Fill(g, reward.Best ? Color.Gold : Color.FromArgb(110, 110, 110), tag, Math.Max(1, height / 700));
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAlias;
+        g.DrawString(reward.Shown, font, reward.Best ? Brushes.Gold : Brushes.White, tag.Left + pad, tag.Top + (tag.Height - wide.Height) / 2, StringFormat.GenericTypographic);
     }
 
     private static void DrawStatus(Graphics g, Scene scene, float scale)
