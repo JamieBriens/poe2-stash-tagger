@@ -69,6 +69,10 @@ internal sealed class TrayApp : ApplicationContext
         var auto = new ToolStripMenuItem("Check for updates when starting") { CheckOnClick = true, Checked = _appOptions.CheckForUpdates };
         auto.CheckedChanged += (_, _) => { _appOptions.CheckForUpdates = auto.Checked; _appOptions.Save(); };
         menu.Items.Add(auto);
+        var tests = new ToolStripMenuItem("Get test versions too");
+        tests.Click += (_, _) => ChooseTests(!_appOptions.WantsTests(Updates.Current));
+        menu.Opening += (_, _) => tests.Checked = _appOptions.WantsTests(Updates.Current); // the filter window can change it too
+        menu.Items.Add(tests);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
         _tray = new NotifyIcon { Icon = (Environment.ProcessPath is { } exe ? Icon.ExtractAssociatedIcon(exe) : null) ?? SystemIcons.Application, Text = "StashTagger", ContextMenuStrip = menu, Visible = true };
@@ -226,28 +230,39 @@ internal sealed class TrayApp : ApplicationContext
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe") { ArgumentList = { file } })?.Dispose();
     }
 
+    /// <summary>Looks at once, as whoever changes this wants that version now.</summary>
+    private void ChooseTests(bool tests)
+    {
+        _appOptions.TestVersions = tests;
+        _appOptions.Save();
+        CheckForUpdates(true);
+    }
+
     /// <param name="asked">The user asked just now, so they get an answer either way.</param>
     private async void CheckForUpdates(bool asked)
     {
-        var updates = new Updates(_web, Updates.Current, Updates.IsCandidate);
+        var updates = new Updates(_web, Updates.Current);
+        var tests = _appOptions.WantsTests(Updates.Current);
         Release? release = null;
         string? problem = null;
-        try { release = await updates.Check(); }
+        try { release = await updates.Check(tests, back: asked); }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or OperationCanceledException) { problem = "GitHub couldn't be reached. Try again later."; }
-        if (_closed) return;
+        if (_closed || tests != _appOptions.WantsTests(Updates.Current)) return; // changed meanwhile: another check is on its way
         var corner = Screen.FromPoint(Cursor.Position).WorkingArea;
         if (release == null)
         {
-            if (asked) Pop(new UI.Toast("Updates", problem ?? $"You have the latest version, {Updates.Name}."), corner, true, 5);
+            if (asked) Pop(new UI.Toast("Updates", problem ?? $"You have the latest {(tests ? "test version" : "version")}, {Updates.Name}."), corner, true, 5);
             return;
         }
         _offer?.Close();
         // A copy that isn't installed has nothing to update in place, so it only gets the page.
         var installed = string.Equals(Environment.ProcessPath, InstallPlaces.Real.Exe, StringComparison.OrdinalIgnoreCase);
         UI.Toast? offer = null;
-        offer = _offer = new UI.Toast($"StashTagger {release.Version} is out", $"You have {Updates.Name}. Your filters and settings stay as they are.", null,
-            installed ? ("Update", "Primary", () => Update(updates, release, offer!)) : ("Get it", "Primary", () => { OpenLink(Updates.Page); offer!.Close(); }),
-            ("What's new", "Ghost", () => OpenLink(Updates.Page)), ("Later", "Quiet", () => offer!.Close()));
+        offer = _offer = new UI.Toast(release.Back ? $"Go back to StashTagger {release.Number}?" : $"StashTagger {release.Number} is out",
+            (release.Back ? $"That is the latest release. You have the test version {Updates.Name}." : release.Number.IsTest ? $"This is a test version, so things may go wrong. You have {Updates.Name}." : $"You have {Updates.Name}.")
+                + " Your filters and settings stay as they are.", null,
+            installed ? (release.Back ? "Go back" : "Update", "Primary", () => Update(updates, release, offer!)) : ("Get it", "Primary", () => { OpenLink(release.Page); offer!.Close(); }),
+            ("What's new", "Ghost", () => OpenLink(release.Page)), ("Later", "Quiet", () => offer!.Close()));
         offer.Closed += (_, _) => { if (_offer == offer) _offer = null; };
         offer.Show(corner, true, TimeSpan.Zero);
     }
@@ -287,6 +302,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             // Opens on the monitor the mouse is on, which is the game's.
             _window = new UI.FilterWindow(_store, () => _controller.LastItem, _controller.FiltersChanged) { Topmost = true };
+            _window.ShowUpdates(Updates.Name, _appOptions.WantsTests(Updates.Current), ChooseTests, () => CheckForUpdates(true));
             System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_window); // typing needs this beside WinForms
             var back = _game.Handle;
             _window.Closed += (_, _) =>

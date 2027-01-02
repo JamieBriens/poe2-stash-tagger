@@ -39,6 +39,9 @@ StashTagger must too.
 **Updates:** it asks GitHub for the latest version when it starts, and downloads only if you choose Update. The download must match
 the fingerprint GitHub lists for the release. Turn the check off in the tray menu.
 
+**Test versions** come out before a release and may have faults. To get them, choose **Test versions** at the top of the filter window
+(Shift + side button), or **Get test versions too** in the tray menu. Choosing **Release versions** again offers the way back.
+
 To use it without installing, rename the file to `StashTagger.exe` and run it.
 
 Offline try-out on a picture (no keys, screen or clipboard):

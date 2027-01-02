@@ -144,27 +144,60 @@ public sealed class SetupTests : IDisposable
     private static string Json(string tag = "v1.2.0", string name = "StashTagger-Setup.exe", string url = Good, string? digest = null) =>
         $$"""{"tag_name":"{{tag}}","assets":[{"name":"notes.txt"},{"name":"{{name}}","browser_download_url":"{{url}}","size":{{Setup.Length}},"digest":"{{digest ?? "sha256:" + Convert.ToHexString(SHA256.HashData(Setup)).ToLowerInvariant()}}"}]}""";
 
-    private static Updates From(string json, byte[]? file = null, HttpStatusCode status = HttpStatusCode.OK, bool candidate = false) =>
+    private static Updates From(string json, byte[]? file = null, HttpStatusCode status = HttpStatusCode.OK, string current = "1.1.0") =>
         new(new HttpClient(new Web(url => url.StartsWith("https://api.github.com/") ? new(status) { Content = new StringContent(json) }
-            : new(HttpStatusCode.OK) { Content = new ByteArrayContent(file ?? Setup) })), new Version(1, 1, 0), candidate);
+            : new(HttpStatusCode.OK) { Content = new ByteArrayContent(file ?? Setup) })), Number.Parse(current)!.Value);
 
     [Theory]
     [InlineData("v1.0.0", false)] // what is public while 1.1.0 is being tested
     [InlineData("v1.1.0", true)]
     [InlineData("v1.1.1", true)]
     public async Task ATestBuildIsOfferedTheRealVersionButNothingOlder(string tag, bool offered) =>
-        Assert.Equal(offered, await From(Json(tag), candidate: true).Check() != null);
+        Assert.Equal(offered, await From(Json(tag), current: "1.1.0-rc.2").Check() != null);
 
     [Fact]
     public async Task ANewerReleaseIsDownloadedAndChecked()
     {
         var updates = From(Json());
         var release = await updates.Check();
-        Assert.Equal(new Version(1, 2, 0), release!.Version);
+        Assert.Equal("1.2.0", release!.Number.ToString());
         var percent = 0;
         var file = await updates.Download(release, Path.Combine(_root, "update"), p => percent = p);
         Assert.Equal(Setup, File.ReadAllBytes(file));
         Assert.Equal(100, percent);
+    }
+
+    /// <summary>Releases as GitHub lists them: newest first by date, which isn't always the highest number.</summary>
+    [Theory]
+    [InlineData("1.1.0", true, "1.1.1-rc.10")]      // rc.10 is after rc.9
+    [InlineData("1.1.1-rc.9", true, "1.1.1-rc.10")]
+    [InlineData("1.1.1-rc.10", true, null)]
+    [InlineData("1.1.1", true, null)]               // the real one is after all its tests
+    [InlineData("1.0.0", true, "1.1.1-rc.10")]
+    public async Task TestVersionsAreOfferedToThoseWhoWantThem(string current, bool tests, string? offered)
+    {
+        var all = "[" + string.Join(",", new[] { "v1.0.0", "v1.1.1-rc.9", "v1.1.1-rc.10", "v1.1.0", "nightly" }.Select(t => Json(t))) + "," + Json("v9.0.0").Replace("{\"tag_name\"", "{\"draft\":true,\"tag_name\"") + "]";
+        Assert.Equal(offered, (await From(all, current: current).Check(tests, back: true))?.Number.ToString());
+    }
+
+    [Fact]
+    public async Task ATestVersionCanGoBackToTheReleaseButOnlyWhenAsked()
+    {
+        var release = await From(Json("v1.1.0"), current: "1.1.1-rc.2").Check(back: true);
+        Assert.Equal(("1.1.0", true), (release!.Number.ToString(), release.Back));
+        Assert.EndsWith("/releases/tag/v1.1.0", release.Page);
+        Assert.Null(await From(Json("v1.1.0"), current: "1.1.1-rc.2").Check());
+        Assert.Null(await From(Json("v1.0.0"), current: "1.1.0").Check(back: true)); // a release never goes back
+        Assert.False((await From(Json("v1.1.1"), current: "1.1.1-rc.2").Check(back: true))!.Back);
+        Assert.Null(await From(Json("v1.2.0-rc.1")).Check()); // a test version is never taken for a release
+    }
+
+    [Fact]
+    public void WhoeverRunsATestVersionGetsTheNextUntilTheyChoose()
+    {
+        var (test, real) = (Number.Parse("1.1.1-rc.2")!.Value, Number.Parse("1.1.1")!.Value);
+        Assert.Equal((true, false), (new AppOptions().WantsTests(test), new AppOptions().WantsTests(real)));
+        Assert.Equal((false, true), (new AppOptions { TestVersions = false }.WantsTests(test), new AppOptions { TestVersions = true }.WantsTests(real)));
     }
 
     [Fact]

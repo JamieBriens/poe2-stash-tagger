@@ -12,6 +12,11 @@
         <TextBlock Text="StashTagger" FontSize="18" FontWeight="Bold" Margin="11,0,8,0"/>
         <TextBlock Text="Filters" FontSize="18" Foreground="{StaticResource Soft}"/>
       </StackPanel>
+      <StackPanel Grid.Column="2" x:Name="UpdatePanel" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,52,0" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True">
+        <TextBlock x:Name="VersionText" Foreground="{StaticResource Soft}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+        <ComboBox x:Name="VersionBox" Width="170" ToolTip="Test versions come out sooner and may have faults. Choosing release versions offers the way back."/>
+        <Button x:Name="UpdateButton" Content="Check for updates" Style="{StaticResource Ghost}" Margin="8,0,0,0"/>
+      </StackPanel>
       <Button Grid.Column="2" x:Name="CloseButton" Content="✕" Style="{StaticResource Quiet}" FontSize="15" HorizontalAlignment="Right" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Close (Esc)"/>
 
       <DockPanel Grid.Row="1" Margin="0,8,16,0">

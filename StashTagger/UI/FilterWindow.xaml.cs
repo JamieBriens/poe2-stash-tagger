@@ -23,6 +23,17 @@ namespace StashTagger.UI;
 /// <summary>View and edit filter sets. Changes save themselves and apply at once.</summary>
 public sealed partial class FilterWindow : ThemedWindow
 {
+    /// <summary>The version at the top, and which kind to get. Choosing is passed on at once.</summary>
+    public void ShowUpdates(string version, bool tests, Action<bool> choose, Action check)
+    {
+        VersionText.Text = version;
+        VersionBox.ItemsSource = new[] { "Release versions", "Test versions" };
+        VersionBox.SelectedIndex = tests ? 1 : 0;
+        VersionBox.SelectionChanged += (_, _) => choose(VersionBox.SelectedIndex == 1);
+        UpdateButton.Click += (_, _) => check();
+        UpdatePanel.Visibility = Visibility.Visible;
+    }
+
     private static readonly string[] Matches = ["all of these", "at least", "none of these"];
 
     private static readonly string[] CraftOn = ["nothing", "white items only", "white and blue items", "any rarity"]; // as CraftLimit
