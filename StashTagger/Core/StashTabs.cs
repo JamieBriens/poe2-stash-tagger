@@ -51,7 +51,32 @@ public static class StackNumber
     private const double Dark = 0.6; // 0.45 to 0.75 find the same real numbers, and no wrong ones
     private static readonly int[] Whites = [95, 130, 160, 190, 215];
 
-    public static bool Has(PixelImage image, RectangleF cell) => Whites.Any(w => Has(image, cell, w, shadow: w != Whites[0]));
+    /// <summary>With a window open that won't take an item, such as Disenchant, the game shows it in grey, and its white is this much of white.</summary>
+    private const double DimWhite = 0.58;
+
+    public static bool Has(PixelImage image, RectangleF cell)
+    {
+        var light = Dimmed(image, cell) ? DimWhite : 1;
+        return Whites.Any(w => Has(image, cell, w, light < 1 || w != Whites[0], light));
+    }
+
+    /// <summary>Shown in grey, with nothing as bright as a number or numeral is otherwise.</summary>
+    public static bool Dimmed(PixelImage image, RectangleF cell)
+    {
+        var inset = cell.Width * 0.08f;
+        int seen = 0, coloured = 0;
+        for (var y = Math.Max(0, (int)(cell.Top + inset)); y < Math.Min(image.Height, cell.Bottom - inset); y++)
+            for (var x = Math.Max(0, (int)(cell.Left + inset)); x < Math.Min(image.Width, cell.Right - inset); x++)
+            {
+                var (r, g, b) = image.Rgb(x, y);
+                int most = Math.Max(r, Math.Max(g, b)), least = Math.Min(r, Math.Min(g, b));
+                if (least > 190) return false;
+                if (most <= 60) continue; // the slot's own background
+                seen++;
+                if (most - least > 25) coloured++;
+            }
+        return seen > 0 && coloured <= seen * 0.03;
+    }
 
     /// <summary>
     /// The white Roman numeral in the bottom right corner of a gem. Gems that don't stack have no number. A waystone's numeral is red.
@@ -59,23 +84,24 @@ public static class StackNumber
     public static bool Numeral(PixelImage image, RectangleF cell)
     {
         var p = cell.Width;
+        var light = Dimmed(image, cell) ? DimWhite : 1;
         // Its last letter. Measured: from 0.66 to 0.85 of the slot from the top, ending at 0.85 to 0.92 from the left.
         var corner = new RectangleF(cell.X + p * 0.55f, cell.Y + p * 0.55f, p, p);
-        return Whites.Any(w => Shape(image, corner, w, true, 0.42, 0.37, 1, (left, right, top, bottom) =>
+        return Whites.Any(w => Shape(image, corner, w, true, light, 0.42, 0.37, 1, (left, right, top, bottom) =>
             right >= p * 0.27 && right <= p * 0.39 && top >= p * 0.07 && top <= p * 0.15 && bottom >= p * 0.25 && bottom <= p * 0.33
             && right - left >= p * 0.015 && right - left <= p * 0.2));
     }
 
-    private static bool Has(PixelImage image, RectangleF cell, int white, bool shadow)
+    private static bool Has(PixelImage image, RectangleF cell, int white, bool shadow, double light)
     {
         var p = cell.Width;
         // Measured: from about 0.10 (6 and 8: 0.06) to between 0.25 and 0.31 of the slot from the top, and 0.10 or a little more from the left.
-        return Shape(image, cell, white, shadow, 0.34, 0.42, 0.6, (left, right, top, bottom) =>
+        return Shape(image, cell, white, shadow, light, 0.34, 0.42, 0.6, (left, right, top, bottom) =>
             left >= p * 0.05 && left <= p * 0.18 && top >= p * 0.045 && top <= p * 0.14 && bottom >= p * 0.22 && bottom <= p * 0.325 && right - left <= p * 0.2);
     }
 
     /// <summary>One white shape of the right size, in the right place, not running into anything.</summary>
-    private static bool Shape(PixelImage image, RectangleF cell, int white, bool shadow, double wide, double high, double starts, Func<int, int, int, int, bool> fits)
+    private static bool Shape(PixelImage image, RectangleF cell, int white, bool shadow, double light, double wide, double high, double starts, Func<int, int, int, int, bool> fits)
     {
         var p = cell.Width;
         int x0 = (int)Math.Round(cell.X), y0 = (int)Math.Round(cell.Y), w = (int)(p * wide), h = (int)(p * high);
@@ -88,7 +114,7 @@ public static class StackNumber
         bool White(int x, int y)
         {
             var (r, g, b) = image.Rgb(x0 + x, y0 + y);
-            return Math.Min(r, Math.Min(g, b)) >= white && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 25;
+            return Math.Min(r, Math.Min(g, b)) >= white * light && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 25;
         }
         var seen = new bool[w, h];
         var shape = new List<Point>();
@@ -97,7 +123,10 @@ public static class StackNumber
             var inside = shape.ToHashSet();
             var near = shape.SelectMany(p => Around(p, 1)).ToHashSet();
             var ring = near.SelectMany(p => Around(p, 1)).Where(p => !near.Contains(p)).ToHashSet();
-            return shape.Max(p => Level(p.X, p.Y)) >= 225 && ring.Count(p => Level(p.X, p.Y) < 90) >= ring.Count * Dark;
+            return shape.Max(p => Level(p.X, p.Y)) >= 225 * light && ring.Count(Dim) >= ring.Count * Dark;
+            // Art in grey is lighter than the same art in colour by this measure, so there the thin shadow itself counts too.
+            bool Dim(Point p) => light == 1 ? Level(p.X, p.Y) < 90
+                : Level(p.X, p.Y) < 72 || Around(p, 1).Any(q => near.Contains(q) && !inside.Contains(q) && Level(q.X, q.Y) < 60);
         }
         static IEnumerable<Point> Around(Point p, int far) =>
             from dx in Enumerable.Range(-far, 2 * far + 1) from dy in Enumerable.Range(-far, 2 * far + 1) select new Point(p.X + dx, p.Y + dy);
@@ -142,6 +171,7 @@ public static class IconPrint
         var print = new byte[Length];
         var inset = cell.Width * 0.08f; // the border and the light the game puts on the slot the mouse is on
         var step = (cell.Width - 2 * inset) / Side;
+        var background = StackNumber.Dimmed(image, cell) ? 30 : 40; // blue, red or green
         for (var row = 0; row < Side; row++)
             for (var col = 0; col < Side; col++)
             {
@@ -152,7 +182,7 @@ public static class IconPrint
                     {
                         if (x < 0 || y < 0 || x >= image.Width || y >= image.Height) continue;
                         var p = image.Rgb(x, y);
-                        if (Math.Max(p.R, Math.Max(p.G, p.B)) <= 40) continue; // blue, red or green background
+                        if (Math.Max(p.R, Math.Max(p.G, p.B)) <= background) continue;
                         (r, g, b) = (r + p.R, g + p.G, b + p.B);
                     }
                 if (n == 0) continue;
@@ -160,6 +190,21 @@ public static class IconPrint
                 (print[at], print[at + 1], print[at + 2]) = ((byte)(r / n), (byte)(g / n), (byte)(b / n));
             }
         return print;
+    }
+
+    /// <summary>The same picture with one of them shown in grey: how the light is spread, whatever its colour and strength. 1 when the first isn't grey.</summary>
+    public static double GreyDifference(byte[] grey, byte[] other)
+    {
+        static double Light(byte[] p, int i) => 0.25 * p[i] + 0.6 * p[i + 1] + 0.15 * p[i + 2];
+        double a = 0, b = 0, apart = 0, colour = 0;
+        for (var i = 0; i < Length; i += 3)
+        {
+            colour += Math.Max(grey[i], Math.Max(grey[i + 1], grey[i + 2])) - Math.Min(grey[i], Math.Min(grey[i + 1], grey[i + 2]));
+            (a, b) = (a + Light(grey, i), b + Light(other, i));
+        }
+        if (a < Side * Side * 2 || b < Side * Side * 2 || colour > a * 0.2) return 1; // the edges keep a little of the background's blue
+        for (var i = 0; i < Length; i += 3) apart += Math.Abs(Light(grey, i) / a - Light(other, i) / b);
+        return apart;
     }
 
     /// <summary>Mean difference as a share of how bright the two are; 0 is the same picture.</summary>
@@ -178,6 +223,7 @@ public sealed class IconMemory
 
     private const string WisdomScroll = "AAAAAAAAAAAAAAAAAAAAgYaRkpifVFddJyc5AAAAAAAAAAAAAAAAAAAAAAAAYm51VV5nPUJJcW5qe3ZuAAAAAAAAAAAAAAAAAAAAVWh5RVJnUFpkQ0VGMy0tAAAAAAAAAAAAAAAAAAAAlqq6dIKVb3iDb3NzRUFCAAAAb3R5orfAmrHAhJmobHyMY29+goqUYGVnJio2PkdRiJWemau4d4iWW2x4ZHF8aXN4UVhbLjQ3KCs4TVRcf4uUanuINERRYG98Ymx1ZWxsQkdKKy82AAAAPkNTOEFPUGBteIiXdISWbHSCTlNSMTQxAAAAAAAAAAAAAAAANUNUTl5rT19rVl1gPD86AAAAAAAAAAAAAAAAAAAAAAAANztLO0BPQkhNOj0+AAAAAAAAAAAA";
     private const double Same = 0.16;
+    private const double SameGrey = 0.25; // measured: 0.11 to 0.19 for the same, from 0.4 for most others
     private const int PerName = 4, Most = 800;
     private readonly List<Icon> _icons = [];
     private readonly Action<string>? _keep;
@@ -192,8 +238,10 @@ public sealed class IconMemory
 
     public int Count => _icons.Count;
 
-    public Icon? Find(byte[] print) =>
-        _icons.Select(i => (Icon: i, Apart: IconPrint.Difference(i.Print, print))).Where(x => x.Apart < Same).OrderBy(x => x.Apart).FirstOrDefault().Icon;
+    public Icon? Find(byte[] print) => Nearest(i => IconPrint.Difference(i.Print, print), Same) ?? Nearest(i => IconPrint.GreyDifference(print, i.Print), SameGrey);
+
+    private Icon? Nearest(Func<Icon, double> apart, double same) =>
+        _icons.Select(i => (Icon: i, Apart: apart(i))).Where(x => x.Apart < same).OrderBy(x => x.Apart).FirstOrDefault().Icon;
 
     public void Learn(string name, string kind, byte[] print)
     {

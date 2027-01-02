@@ -118,7 +118,11 @@ public static class ScanAnalyzer
         var cells = new CellClass[grid.Cols, grid.Rows];
         for (var c = 0; c < grid.Cols; c++)
             for (var r = 0; r < grid.Rows; r++)
-                cells[c, r] = Classify(image, grid.CellRect(c, r), margin, grid.Kind == GridKind.Quad ? 0.04 : 0.12);
+            {
+                var cell = grid.CellRect(c, r);
+                cells[c, r] = Classify(image, cell, margin, grid.Kind == GridKind.Quad ? 0.04 : 0.12);
+                if (cells[c, r] == CellClass.Hidden && grid.Kind != GridKind.Quad && FullOfArt(image, cell, margin)) cells[c, r] = CellClass.Normal;
+            }
 
         var vertical = new double[grid.Cols + 1, grid.Rows];
         var horizontal = new double[grid.Cols, grid.Rows + 1];
@@ -140,6 +144,24 @@ public static class ScanAnalyzer
                     if (cells[c, r] is CellClass.Normal or CellClass.Hover && AllKnown(image, grid.CellRect(c, r), margin)) (prints[c, r], stacks[c, r]) = (IconPrint.Take(image, grid.CellRect(c, r)), StackNumber.Numeral(image, grid.CellRect(c, r)) ? StackSign.Gem : StackNumber.Has(image, grid.CellRect(c, r)) ? StackSign.Number : StackSign.None);
         }
         return new GridScan(grid, cells, vertical, horizontal) { Prints = prints, Stacks = stacks };
+    }
+
+    /// <summary>
+    /// A stack or gem whose glow leaves none of the slot's background to see, such as some runes. A popup over the slot is mostly
+    /// dark: one with a 1 in just that place lit 29% of it, and the rune 90% (57% greyed out).
+    /// </summary>
+    private static bool FullOfArt(PixelImage image, RectangleF cell, int margin)
+    {
+        int lit = 0, total = 0;
+        var least = StackNumber.Dimmed(image, cell) ? 36 : 60; // greyed out it has 0.6 of the light
+        for (var y = Math.Max(0, (int)cell.Top + margin); y < Math.Min(image.Height, (int)cell.Bottom - margin); y++)
+            for (var x = Math.Max(0, (int)cell.Left + margin); x < Math.Min(image.Width, (int)cell.Right - margin); x++, total++)
+            {
+                if (!image.Known(x, y)) return false;
+                var (r, g, b) = image.Rgb(x, y);
+                if (Math.Max(r, Math.Max(g, b)) > least) lit++;
+            }
+        return lit > total * 0.5 && (StackNumber.Has(image, cell) || StackNumber.Numeral(image, cell));
     }
 
     private static bool AllKnown(PixelImage image, RectangleF cell, int margin)

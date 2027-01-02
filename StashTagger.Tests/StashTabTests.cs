@@ -209,20 +209,14 @@ public class StashTabTests
     [InlineData("stacks.png", 1.28, "0,3 0,4 1,0 2,2 2,4 3,4 4,0")] // 2560 x 1440
     [InlineData("gems.png", 1, "0,2 4,3")] // a gem without a number, and six waystones with a red numeral
     [InlineData("gems.png", 1.28, "0,2 4,3")]
-    public void GemsRunesAndOrbsAreLabelled(string file, double scale, string expected)
+    [InlineData("stacks.png", 1, "0,3 0,4 1,0 2,2 2,4 3,4 4,0", true)] // with a window open that greys them out
+    [InlineData("stacks.png", 1.28, "0,3 0,4 1,0 2,2 2,4 3,4 4,0", true)]
+    [InlineData("gems.png", 1, "0,2 4,3", true)]
+    [InlineData("gems.png", 1.28, "0,2 4,3", true)]
+    public void GemsRunesAndOrbsAreLabelled(string file, double scale, string expected, bool grey = false)
     {
-        var image = TestData.Image(file);
-        if (scale != 1)
-        {
-            using var large = new Bitmap(TestData.PathOf(file));
-            using var scaled = new Bitmap((int)(large.Width * scale), (int)(large.Height * scale));
-            using (var g = Graphics.FromImage(scaled))
-            {
-                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                g.DrawImage(large, 0, 0, scaled.Width, scaled.Height);
-            }
-            image = PixelImage.FromBitmap(scaled);
-        }
+        var image = Scaled(file, scale);
+        if (grey) image = Greyed(image, file == "gems.png");
         var fake = new Fake { Screen = image };
         string Labels(Func<string, bool> hasTab)
         {
@@ -234,13 +228,93 @@ public class StashTabTests
         if (file == "gems.png") Assert.Equal("4,3", Labels(kind => kind != "Gems")); // no tab for gems
     }
 
+    private static PixelImage Scaled(string file, double scale)
+    {
+        if (scale == 1) return TestData.Image(file);
+        using var large = new Bitmap(TestData.PathOf(file));
+        using var scaled = new Bitmap((int)(large.Width * scale), (int)(large.Height * scale));
+        using (var g = Graphics.FromImage(scaled))
+        {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(large, 0, 0, scaled.Width, scaled.Height);
+        }
+        return PixelImage.FromBitmap(scaled);
+    }
+
+    /// <summary>The inventory's slots as the game shows what a window won't take: grey and at 0.6 of the light. Waystones stay as they are in the Disenchant window.</summary>
+    private static PixelImage Greyed(PixelImage image, bool waystones = false)
+    {
+        var pixels = image.Pixels.ToArray();
+        var scan = ScanAnalyzer.Scan(image).First(s => s.Grid.Kind == GridKind.Inventory);
+        var grid = scan.Grid;
+        for (var c = 0; c < grid.Cols; c++) for (var r = 0; r < grid.Rows; r++)
+        {
+            if (scan.Cells[c, r] == CellClass.Hidden) continue; // a popup, or a label of ours in the screenshot: the game doesn't grey those
+            var cell = Rectangle.Round(grid.CellRect(c, r));
+            int red = 0, all = 0;
+            for (var y = cell.Top + 3; y < cell.Bottom - 3; y++) for (var x = cell.Left + 3; x < cell.Right - 3; x++) { var q = image.Rgb(x, y); all++; if (q.R > 120 && q.R > 2 * q.G) red++; }
+            if (waystones && red > all * 0.05) continue;
+            for (var y = cell.Top + 3; y < cell.Bottom - 3; y++) for (var x = cell.Left + 3; x < cell.Right - 3; x++)
+            {
+                var q = image.Rgb(x, y);
+                if (Math.Max(q.R, Math.Max(q.G, q.B)) <= 40) continue;
+                var l = (int)(0.6 * (0.25 * q.R + 0.6 * q.G + 0.15 * q.B));
+                pixels[y * image.Width + x] = Color.FromArgb(l, l, l).ToArgb();
+            }
+        }
+        return new PixelImage(image.Width, image.Height, pixels);
+    }
+
+    /// <summary>The Disenchant window greys out currency and gems. Here two stacks and a gem had been missed; the rest carry labels already.</summary>
+    [PictureTheory]
+    [InlineData(1)]
+    [InlineData(1.28)]
+    public void GreyedOutStacksAndGemsAreSeen(double scale)
+    {
+        var image = Scaled("dimmed.png", scale);
+        var scan = ScanAnalyzer.Scan(image).First(s => s.Grid.Kind == GridKind.Inventory);
+        StackSign At(int c, int r) => scan.Stacks![c, r];
+        Assert.Equal((StackSign.Number, StackSign.Number, StackSign.Gem), (At(0, 0), At(7, 0), At(6, 3)));
+        Assert.Equal(StackSign.None, At(11, 4)); // a book
+        for (var c = 1; c < 7; c++) Assert.Equal(StackSign.None, At(c, 0)); // waystones
+    }
+
+    /// <summary>A rune that glows over its whole slot, and beside it a popup that does cover slots.</summary>
+    [PictureTheory]
+    [InlineData(1, false)]
+    [InlineData(1.28, false)]
+    [InlineData(1, true)]
+    public void ARuneThatFillsItsSlotIsLabelledAndThePopupIsNot(double scale, bool grey)
+    {
+        var image = Scaled("glow.png", scale);
+        if (grey) image = Greyed(image, true);
+        var app = new Fake { Screen = image };
+        var controller = new Controller(app, app, app, app, app, () => new Size(image.Width, image.Height), new Settings(), () => TestData.Filters, null, new IconMemory(), _ => true);
+        controller.InventoryKey();
+        Assert.Equal("7,4", string.Join(" ", controller.Tags.Select(t => $"{t.Cells.X},{t.Cells.Y}")));
+    }
+
+    [PictureTheory]
+    [InlineData("1.png")]
+    [InlineData("2.png")]
+    [InlineData("3.png")]
+    [InlineData("1_1440.png")]
+    public void GreyedOutTheScrollIsStillKnownAndNoGearIsTakenForAStack(string file)
+    {
+        var image = Greyed(TestData.Image(file));
+        var app = new Fake { Screen = image };
+        var controller = new Controller(app, app, app, app, app, () => new Size(image.Width, image.Height), new Settings(), () => TestData.Filters, null, new IconMemory(), _ => true);
+        controller.InventoryKey();
+        Assert.True(controller.Tags.Count == 0, string.Join(" ", controller.Tags.Select(t => t.Cells)));
+    }
+
     /// <summary>The game's own digits, drawn over every bit of art in the pictures.</summary>
     [PictureFact]
     public void ANumberIsFoundOnAnyArt()
     {
         using var digits = new Bitmap(TestData.PathOf("digits.png"));
         using var letters = new Bitmap(TestData.PathOf("numerals.png"));
-        int total = 0, found = 0, gems = 0, known = 0;
+        int total = 0, found = 0, gems = 0, known = 0, dim = 0, dimmed = 0;
         foreach (var file in new[] { "1.png", "inventory.png", "stacks.png" })
         {
             var image = TestData.Image(file);
@@ -259,12 +333,17 @@ public class StashTabTests
                         foreach (var n in new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "20" })
                         {
                             total++;
-                            if (StackNumber.Has(With(image, cell, n, digits, 0.7, 3, 2), at)) found++;
+                            var with = With(image, cell, n, digits, 0.7, 3, 2);
+                            if (StackNumber.Has(with, at)) found++;
+                            var grey = new PixelImage(with.Width, with.Height, [.. with.Pixels.Select(v => { var q = Color.FromArgb(v); var l = (int)(0.6 * (0.25 * q.R + 0.6 * q.G + 0.15 * q.B)); return Color.FromArgb(l, l, l).ToArgb(); })]);
+                            dim++;
+                            if (StackNumber.Has(grey, at)) dimmed++;
                         }
                     }
         }
         Assert.InRange(total, 1000, int.MaxValue);
         Assert.InRange(found, total * 0.98, total);
+        Assert.True(dimmed >= dim * 0.97, $"{dimmed} of {dim} greyed out");
         Assert.True(known >= gems * 0.98, $"{known} of {gems} numerals");
     }
 
