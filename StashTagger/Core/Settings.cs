@@ -7,6 +7,8 @@ public sealed class Settings
     public string TagKey { get; set; } = "XButton1";
     public string ClearKey { get; set; } = "F8";
     public string ToggleQuadKey { get; set; } = "F9";
+    /// <summary>The game's own key for the inventory; empty to leave it alone.</summary>
+    public string InventoryKey { get; set; } = "I";
     public string CopyChord { get; set; } = "Ctrl+C";
     public string[] CloseKeys { get; set; } = ["Escape", "Space", "Left", "Right"];
     public bool ScanWithFirstItem { get; set; }

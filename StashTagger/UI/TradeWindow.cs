@@ -113,16 +113,17 @@ public sealed class TradeWindow : ThemedWindow
         var mine = ++_asked;
         _result = null;
         Report("Searching...");
+        var (first, wider, _) = Trade.Queries(_item, _stats, _options);
         _ask(new TradeAsk
         {
-            Query = Trade.Query(_item, _stats, _options), League = _options.League, Turn = 0,
+            Query = first, Wider = wider, League = _options.League, Turn = 0,
             Wanted = () => mine == _asked,
             Waiting = time => Report($"Waiting {Math.Ceiling(time.TotalSeconds):0} s, to stay well under the site's limit."),
             Done = result =>
             {
                 _result = result;
                 if (result.Problem != null) Report(result.Problem);
-                else if (result.Listings.Count == 0) Report("Nothing like it is for sale. Try Loose, or switch a stat off.");
+                else if (result.Listings.Count == 0) Report("Nothing like it is for sale. Try Similar or Loose, or switch a stat off.");
                 else Results(result);
             },
         });
@@ -189,10 +190,17 @@ public sealed class TradeWindow : ThemedWindow
         _body.Children.Add(Panel(head));
 
         var modes = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-        foreach (var (name, _, _, _, _) in TradeOptions.Modes)
+        foreach (var (name, _, _, _, _, ownMods) in TradeOptions.Modes)
         {
             var chip = new ToggleButton { Style = (Style)FindResource("Chip"), Content = name, IsChecked = _options.Mode == name, Background = (Brush)FindResource("Accent") };
-            chip.Click += (_, _) => { _options.Use(name); Ranges(); };
+            chip.Click += (_, _) => 
+            {
+                var other = _options.OwnMods != ownMods;
+                _options.Use(name);
+                if (!other) { Ranges(); return; }
+                _save();
+                Dispatcher.BeginInvoke(PickAgain); // searched by other stats
+            };
             modes.Children.Add(chip);
         }
         _body.Children.Add(modes);
@@ -244,7 +252,7 @@ public sealed class TradeWindow : ThemedWindow
             field.Margin = new Thickness(0, 0, 18, 10);
             first.Children.Add(field);
         }
-        Add("Min, % of its roll", Number(_options.MinPercent, "85", v => { if (v is > 0 and <= 200) { _options.MinPercent = v.Value; Quietly(); } }));
+        Add("Min, % of its roll", Number(_options.MinPercent, "80", v => { if (v is > 0 and <= 200) { _options.MinPercent = v.Value; Quietly(); } }));
         Add("Max, % (empty for none)", Number(_options.UseMax ? _options.MaxPercent : null, "none", v =>
         {
             if (v is <= 0 or > 1000) return;
@@ -252,7 +260,7 @@ public sealed class TradeWindow : ThemedWindow
             if (v != null) _options.MaxPercent = v.Value;
             Quietly();
         }));
-        Add("Pick up to", Number(_options.MostStats, "4", v => { if (v is >= 1 and <= 12) { _options.MostStats = (int)v.Value; _save(); } }));
+        Add("Pick up to (other than Like the game)", Number(_options.MostStats, "4", v => { if (v is >= 1 and <= 12) { _options.MostStats = (int)v.Value; _save(); } }));
         box.Children.Add(first);
 
         var second = new WrapPanel();
@@ -266,9 +274,10 @@ public sealed class TradeWindow : ThemedWindow
         Add("Sellers", sellers);
         box.Children.Add(second);
 
-        string[] kinds = ["Market and Check", "Every label", "Off"], values = ["worth", "all", "off"];
-        box.Children.Add(Field("Prices on labels", Line(Choice(kinds, kinds[Math.Max(0, Array.IndexOf(values, _options.PricedLabels))], 190,
-            v => { _options.PricedLabels = values[Array.IndexOf(kinds, (string)v)]; _save(); }))));
+        string[] kinds = ["Only when I hold Alt", "Market and Check", "Every label"], values = ["off", "worth", "all"];
+        box.Children.Add(Field("Look prices up", Line(Choice(kinds, kinds[Math.Max(0, Array.IndexOf(values, _options.AutoPrices))], 190,
+            v => { _options.AutoPrices = values[Array.IndexOf(kinds, (string)v)]; _save(); }))));
+        box.Children.Add(Toggle("Listings of the last 3 days first", _options.RecentFirst, v => { _options.RecentFirst = v; _save(); }));
         box.Children.Add(Toggle("Let the price decide the label", _options.PriceDecides, v => { _options.PriceDecides = v; _save(); }));
         var coins = TradeOptions.Coins;
         box.Children.Add(Field("Worth selling from (better currencies count too)", Line(

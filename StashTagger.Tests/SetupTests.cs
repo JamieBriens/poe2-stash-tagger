@@ -144,9 +144,16 @@ public sealed class SetupTests : IDisposable
     private static string Json(string tag = "v1.2.0", string name = "StashTagger-Setup.exe", string url = Good, string? digest = null) =>
         $$"""{"tag_name":"{{tag}}","assets":[{"name":"notes.txt"},{"name":"{{name}}","browser_download_url":"{{url}}","size":{{Setup.Length}},"digest":"{{digest ?? "sha256:" + Convert.ToHexString(SHA256.HashData(Setup)).ToLowerInvariant()}}"}]}""";
 
-    private static Updates From(string json, byte[]? file = null, HttpStatusCode status = HttpStatusCode.OK) =>
+    private static Updates From(string json, byte[]? file = null, HttpStatusCode status = HttpStatusCode.OK, bool candidate = false) =>
         new(new HttpClient(new Web(url => url.StartsWith("https://api.github.com/") ? new(status) { Content = new StringContent(json) }
-            : new(HttpStatusCode.OK) { Content = new ByteArrayContent(file ?? Setup) })), new Version(1, 1, 0));
+            : new(HttpStatusCode.OK) { Content = new ByteArrayContent(file ?? Setup) })), new Version(1, 1, 0), candidate);
+
+    [Theory]
+    [InlineData("v1.0.0", false)] // what is public while 1.1.0 is being tested
+    [InlineData("v1.1.0", true)]
+    [InlineData("v1.1.1", true)]
+    public async Task ATestBuildIsOfferedTheRealVersionButNothingOlder(string tag, bool offered) =>
+        Assert.Equal(offered, await From(Json(tag), candidate: true).Check() != null);
 
     [Fact]
     public async Task ANewerReleaseIsDownloadedAndChecked()

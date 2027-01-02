@@ -25,6 +25,8 @@ public sealed partial class FilterWindow : ThemedWindow
 {
     private static readonly string[] Matches = ["all of these", "at least", "none of these"];
 
+    private static readonly string[] CraftOn = ["nothing", "white items only", "white and blue items", "any rarity"]; // as CraftLimit
+
     private readonly FilterStore _store;
     private readonly Func<ParsedItem?> _lastItem;
     private readonly Action _changed;
@@ -66,6 +68,14 @@ public sealed partial class FilterWindow : ThemedWindow
             if (_loading || OtherwiseBox.SelectedItem is not Verdict v) return;
             _set.Otherwise = v;
             Edited();
+        };
+        CraftBox.ItemsSource = CraftOn;
+        CraftBox.SelectedIndex = (int)_store.CraftUpTo;
+        CraftBox.SelectionChanged += (_, _) =>
+        {
+            Try(() => _store.CraftOn((CraftLimit)CraftBox.SelectedIndex));
+            _changed();
+            ShowResult();
         };
         _save.Tick += (_, _) => Flush();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
@@ -231,7 +241,7 @@ public sealed partial class FilterWindow : ThemedWindow
     {
         var parts = new List<string>();
         if (f.Rarities.Count > 0) parts.Add(string.Join("/", f.Rarities));
-        parts.Add(f.Classes.Count switch { 0 => "any type", 1 => f.Classes[0], _ => $"{f.Classes.Count} types" });
+        parts.Add(f.Classes.Count switch { 0 when f.Bases.Count > 0 => f.Bases.Count == 1 ? f.Bases[0] : $"{f.Bases.Count} bases", 0 => "any type", 1 => f.Classes[0], _ => $"{f.Classes.Count} types" });
         parts.AddRange(f.StatGroups.Where(g => g.Stats.Count > 0).Select(g => g.Match switch
         {
             StatMatch.AtLeast => $"{g.Count}+ of {g.Stats.Count}",
@@ -314,6 +324,15 @@ public sealed partial class FilterWindow : ThemedWindow
         var types = new WrapPanel();
         ShowTypes(types, f);
         basics.Children.Add(Field("Item types", types));
+
+        var bases = new TextBox { Text = string.Join(", ", f.Bases), Tag = "Any base, or names like: Sapphire Ring, Solar Amulet", TextWrapping = TextWrapping.Wrap };
+        bases.TextChanged += (_, _) =>
+        {
+            f.Bases = bases.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            RefreshCard(f);
+            Edited();
+        };
+        basics.Children.Add(Field("Base types, with commas between", bases));
 
         var rarities = new WrapPanel();
         foreach (var (rarity, colour) in FilterEngine.Rarities.Zip(["#D5DCF5", "#8A9BFF", "#FFE066", "#FF9D5C"]))
@@ -518,7 +537,7 @@ public sealed partial class FilterWindow : ThemedWindow
         text.Children.Add(Say($"{item.Name}, {item.Base}", weight: FontWeights.SemiBold, trim: true));
         var matches = Selected is { } f && FilterEngine.Matches(f, item, stats);
         text.Children.Add(Say("Your last item. " + (decision == null ? "Never labelled." : $"Caught by: {decision.Reason}.")
-                              + (Selected == null ? "" : matches ? " It matches the filter below." : " It doesn't match the filter below."), soft: true, size: 12.5, trim: true));
+                              + (Selected == null ? "" : matches ? Selected!.Action == Verdict.Craft && !FilterEngine.ForCrafting(item, _set.CraftUpTo) ? " It matches the filter below, but is too rare for Craft on." : " It matches the filter below." : " It doesn't match the filter below."), soft: true, size: 12.5, trim: true));
         row.Children.Add(text);
         _result.Children.Add(row);
         foreach (var (stat, shown) in _rolled)

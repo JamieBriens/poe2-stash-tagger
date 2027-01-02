@@ -14,16 +14,20 @@ public sealed class TradeOptions
     public string League { get; set; } = "Conquerors of Wraeclast";
     /// <summary>The site's word for who to show: securable, available, online or any.</summary>
     public string Sellers { get; set; } = "securable";
-    public double MinPercent { get; set; } = 85;
+    public double MinPercent { get; set; } = 80;
     public bool UseMax { get; set; }
     public double MaxPercent { get; set; } = 110;
     /// <summary>All but one of the picked stats is enough.</summary>
     public bool Loose { get; set; }
     public int MostStats { get; set; } = 4;
     public bool CombineResistances { get; set; } = true;
+    /// <summary>Armour and jewellery by their own mods, one by one, as the game's price check does, instead of by totals.</summary>
+    public bool OwnMods { get; set; }
+    /// <summary>What is left from longer ago is often a price nobody can buy at, so listings of the last days go first.</summary>
+    public bool RecentFirst { get; set; } = true;
     public bool SearchAtOnce { get; set; } = true;
     /// <summary>Which labels get a price: all, worth (Market and Check) or off. Version 18 saved another default as "prices", so that is not read.</summary>
-    public string PricedLabels { get; set; } = "all";
+    public string AutoPrices { get; set; } = "off";
 
     /// <summary>Once a price is known it decides the label, instead of the filters.</summary>
     public bool PriceDecides { get; set; } = true;
@@ -54,44 +58,54 @@ public sealed class TradeOptions
     /// What the prices say, or null when they don't settle it. The site sorts by value, so a listing that can't be
     /// judged itself is worth enough if one before it is, and too little if one after it is.
     /// </summary>
-    public Worth? Judge(IReadOnlyList<Listing> listings)
+    /// <param name="atLeast">The listings are plainer than the item, so a low price says nothing.</param>
+    public Worth? Judge(IReadOnlyList<Listing> listings, bool atLeast = false)
     {
         if (!PriceDecides || listings.Count == 0) return null;
         var each = listings.Select(Enough).ToList();
         bool? At(int i) => each[i] ?? (each.Take(i).Contains(true) ? true : each.Skip(i + 1).Contains(false) ? false : null);
         if (At(0) == true) return Worth.Market;
         // The cheapest can be bait, so a low price only counts when it isn't the only one.
-        if (listings.Count < 3) return null;
+        if (atLeast || listings.Count < 3) return null;
         return At(listings.Count / 2) switch { true => Worth.Check, false => Worth.Little, _ => null };
     }
 
-    public bool Wants(Verdict verdict) => PricedLabels == "all" || (PricedLabels != "off" && verdict is (Verdict.Market or Verdict.Check));
+    public bool Wants(Verdict verdict) => AutoPrices == "all" || (AutoPrices != "off" && verdict is (Verdict.Market or Verdict.Check));
 
-    public static readonly (string Name, double Min, bool UseMax, double Max, bool Loose)[] Modes =
-        [("Similar", 85, false, 110, false), ("Close match", 90, true, 110, false), ("Loose", 80, false, 110, true)];
+    public static readonly (string Name, double Min, bool UseMax, double Max, bool Loose, bool OwnMods)[] Modes =
+        [("Like the game", 80, true, 120, false, true), ("Similar", 80, false, 110, false, false), ("Close match", 90, true, 110, false, false), ("Loose", 80, false, 110, true, false)];
 
     public void Use(string mode)
     {
         foreach (var m in Modes)
-            if (m.Name == mode) (MinPercent, UseMax, MaxPercent, Loose) = (m.Min, m.UseMax, m.Max, m.Loose);
+            if (m.Name == mode) (MinPercent, UseMax, MaxPercent, Loose, OwnMods) = (m.Min, m.UseMax, m.Max, m.Loose, m.OwnMods);
     }
 
-    public string? Mode => Modes.Where(m => m.Min == MinPercent && m.UseMax == UseMax && m.Loose == Loose && (!UseMax || m.Max == MaxPercent))
+    public string? Mode => Modes.Where(m => m.Min == MinPercent && m.UseMax == UseMax && m.Loose == Loose && m.OwnMods == OwnMods && (!UseMax || m.Max == MaxPercent))
         .Select(m => m.Name).FirstOrDefault();
+
+    /// <summary>What someone who never changed anything gets.</summary>
+    public static TradeOptions Fresh()
+    {
+        var options = new TradeOptions();
+        options.Use("Like the game");
+        return options;
+    }
 
     public static TradeOptions Load(string file)
     {
         try
         {
-            var options = JsonSerializer.Deserialize<TradeOptions>(File.ReadAllText(file), JsonFiles.Options) ?? new TradeOptions();
+            var options = JsonSerializer.Deserialize<TradeOptions>(File.ReadAllText(file), JsonFiles.Options) ?? Fresh();
+            if (options is { MinPercent: 85, UseMax: false, Loose: false }) options.Use("Like the game"); // the default up to 1.2.1
             options.League ??= "";
             options.Sellers ??= "securable";
-            options.PricedLabels ??= "all";
+            options.AutoPrices ??= "off";
             if (Array.FindIndex(Coins, c => c.Id == options.MarketCurrency) < 0) options.MarketCurrency = "exalted";
             if (!(options.MarketFrom > 0)) options.MarketFrom = 1;
             return options;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new TradeOptions(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return Fresh(); }
     }
 
     public void Save(string file)
@@ -138,7 +152,11 @@ public static class Trade
         ["Sceptres"] = "weapon.sceptre", ["Staves"] = "weapon.staff", ["Quarterstaves"] = "weapon.warstaff", ["Wands"] = "weapon.wand",
         ["Spears"] = "weapon.spear", ["Flails"] = "weapon.flail", ["Talismans"] = "weapon.talisman", ["Traps"] = "weapon.trap", ["Trap Tools"] = "weapon.trap",
         ["Fishing Rods"] = "weapon.rod", ["Jewels"] = "jewel", ["Charms"] = "flask.charm", ["Relics"] = "sanctum.relic",
+        ["Waystones"] = "map.waystone", ["Tablet"] = "map.tablet",
     };
+
+    /// <summary>The bases the standard filters name: enough to find those in a magic item's name.</summary>
+    private static readonly Lazy<string[]> KnownBases = new(() => FilterStore.BuiltIn().Filters.SelectMany(f => f.Bases).Distinct().ToArray());
 
     private static readonly string[] ArmourClasses = ["Body Armours", "Boots", "Gloves", "Helmets", "Shields", "Bucklers", "Foci"];
 
@@ -186,13 +204,14 @@ public static class Trade
         }
 
         var mods = item.Mods.Where(m => m.Kind is not (ModKind.Rune or ModKind.Enchant)).ToList(); // the buyer can change those
-        foreach (var (name, id, line) in Totals)
+        var own = options.OwnMods && !weapon; // a weapon is its DPS, however it gets there
+        if (!own) foreach (var (name, id, line) in Totals)
         {
             var these = mods.Where(m => line.IsMatch(m.Text)).ToList();
             if (these.Count > 0) rows.Add(new TradeStat { Name = name, Ids = [id], Value = these.Sum(m => m.Values[0]), Mods = these });
             mods.RemoveAll(these.Contains);
         }
-        if (options.CombineResistances && mods.Where(m => Resistance.IsMatch(m.Text)).ToList() is { Count: > 0 } resistances)
+        if (!own && options.CombineResistances && mods.Where(m => Resistance.IsMatch(m.Text)).ToList() is { Count: > 0 } resistances)
         {
             rows.Add(new TradeStat
             {
@@ -204,12 +223,28 @@ public static class Trade
         foreach (var mod in mods)
         {
             // Already counted in the totals at the top of the item.
-            if (armour && Regex.IsMatch(mod.Text, @"^(\d+% increased|\+\d+ to (maximum )?)\s?(Armour|Evasion|Energy Shield)[\w ,]*$", RegexOptions.IgnoreCase)) continue;
+            if (armour && !own && Defence.IsMatch(mod.Text)) continue;
             if (weapon && Regex.IsMatch(mod.Text, @"^(\d+% increased (Physical Damage|Attack Speed)|Adds \d+ to \d+ \w+ Damage)$", RegexOptions.IgnoreCase)) continue;
             if (Find(mod, weapon, armour) is { } row) rows.Add(row);
         }
+        if (own) Merge(rows);
         Pick(rows, item, all, filters, options);
         return rows;
+    }
+
+    private static readonly Regex Defence = new(@"^(?!.*Recharge)(\d+% increased|\+\d+ to (maximum )?)\s?(Armour|Evasion|Energy Shield)[\w ,]*$", RegexOptions.IgnoreCase);
+
+    /// <summary>The site adds up two rolls of the same stat, such as a plain and a hybrid one.</summary>
+    private static void Merge(List<TradeStat> rows)
+    {
+        foreach (var same in rows.Where(r => r.Property == null && r.Value != null).GroupBy(r => string.Join(",", r.Ids)).Where(g => g.Count() > 1).ToList())
+        {
+            var (first, sum) = (same.First(), same.Sum(r => r.Value!.Value));
+            var mods = same.SelectMany(r => r.Mods).ToList();
+            var name = mods.All(m => m.Values.Count == 1) ? new Regex(@"\d+(\.\d+)?").Replace(first.Name, sum.ToString("0.##", CultureInfo.InvariantCulture), 1) : first.Name;
+            rows[rows.IndexOf(first)] = new TradeStat { Name = name, Ids = first.Ids, Value = sum, Implicit = first.Implicit, Mods = mods };
+            foreach (var r in same.Skip(1)) rows.Remove(r);
+        }
     }
 
     private static TradeStat? Find(ModLine mod, bool weapon, bool armour)
@@ -230,25 +265,41 @@ public static class Trade
     {
         if (item.Rarity is "Rare" or "Magic")
         {
-            var asked = filters.Filters.Where(f => f.Enabled && f.Action is (Verdict.Market or Verdict.Check)
+            var asked = filters.Filters.Where(f => f.Enabled && f.Action is (Verdict.Market or Verdict.Check or Verdict.Craft)
                                                   && (f.Classes.Count == 0 || f.Classes.Contains(item.ItemClass, StringComparer.OrdinalIgnoreCase)))
                 .SelectMany(f => f.StatGroups).Where(g => g.Match != StatMatch.None).SelectMany(g => g.Stats)
                 .Where(s => all.Value(s.Stat) is { } v && !(v < s.Min) && !(v > s.Max)).ToList();
             foreach (var row in rows.Where(r => !r.Implicit))
             {
-                var alone = new ParsedItem();
+                var alone = new ParsedItem { ItemClass = item.ItemClass, Rarity = item.Rarity };
                 alone.Mods.AddRange(row.Mods);
                 var own = new ItemStats(alone);
-                foreach (var s in asked)
+                foreach (var s in asked.Where(s => !s.Stat.Trim().StartsWith("Open ", StringComparison.OrdinalIgnoreCase))) // about the whole item
                 {
+                    if (s.Stat.Trim().Equals(AffixScore.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        row.Worth = Math.Max(row.Worth, row.Property != null ? AffixScore.Of(item.ItemClass, row.Name, row.Value ?? 0) : own.Value(AffixScore.Name) ?? 0);
+                        continue;
+                    }
                     var gives = row.Property != null ? row.Name.Equals(s.Stat.Trim(), StringComparison.OrdinalIgnoreCase) : own.Value(s.Stat) != null;
                     if (gives) row.Worth = Math.Max(row.Worth, s.Min is > 0 ? all.Value(s.Stat)!.Value / s.Min.Value : 1);
                 }
             }
-            var best = rows.Where(r => r.Worth > 0).OrderByDescending(r => r.Worth).ToList();
-            // Nothing the filters know: go by the mods people usually want.
-            if (best.Count == 0) best = rows.Where(r => !r.Implicit && !Dull.Any(d => r.Name.Contains(d, StringComparison.OrdinalIgnoreCase))).ToList();
-            foreach (var row in best.Take(Math.Max(1, options.MostStats))) row.Picked = true;
+            var candidates = rows;
+            if (options.OwnMods && !IsWeapon(item))
+            {
+                // The totals at the top stay unpicked; what the filters think of them goes to the mods behind them.
+                foreach (var row in rows.Where(r => r.Property == null && r.Mods.Any(m => Defence.IsMatch(m.Text))))
+                    row.Worth = Math.Max(row.Worth, rows.Where(r => r.Property != null && row.Name.Contains(r.Name, StringComparison.OrdinalIgnoreCase)).Select(r => r.Worth).DefaultIfEmpty(0).Max());
+                candidates = rows.Where(r => r.Property == null).ToList();
+            }
+            var best = candidates.Where(r => r.Worth > 0).OrderByDescending(r => r.Worth).ToList();
+            // With room left, the item's other mods too, as the game's own price check does: without them
+            // the cheapest found would be something plainer.
+            best.AddRange(candidates.Where(r => r.Worth <= 0 && !r.Implicit && !Dull.Any(d => r.Name.Contains(d, StringComparison.OrdinalIgnoreCase))));
+            // The game compares every mod. One left out, and plainer items set the price.
+            var most = options.OwnMods && !IsWeapon(item) ? Math.Max(12, options.MostStats) : Math.Max(1, options.MostStats);
+            foreach (var row in best.Take(most)) row.Picked = true;
         }
         SetRanges(rows, options);
     }
@@ -273,7 +324,19 @@ public static class Trade
     /// <summary>How many of the picked stats an item must have.</summary>
     public static int Needed(int picked, TradeOptions options) => options.Loose ? Math.Max(1, picked - 1) : picked;
 
-    public static string Query(ParsedItem item, IReadOnlyList<TradeStat> rows, TradeOptions options)
+    /// <summary>
+    /// The searches to try one after another until enough is found: what was listed lately, then from any time, and with
+    /// fewer stats if the item is one of a kind. What the last one finds is plainer, so the item is worth at least that.
+    /// </summary>
+    public static (string First, IReadOnlyList<string> Wider, string? Plainer) Queries(ParsedItem item, IReadOnlyList<TradeStat> rows, TradeOptions options)
+    {
+        var any = Query(item, rows, options);
+        var best = rows.Where(r => r.Picked).OrderByDescending(r => r.Worth).Take(4).ToList();
+        var plainer = options.OwnMods && rows.Count(r => r.Picked) > best.Count ? Query(item, best, options, options.RecentFirst) : null;
+        return options.RecentFirst ? (Query(item, rows, options, true), [any], plainer) : (any, [], plainer);
+    }
+
+    public static string Query(ParsedItem item, IReadOnlyList<TradeStat> rows, TradeOptions options, bool recent = false)
     {
         var query = new JsonObject { ["status"] = new JsonObject { ["option"] = options.Sellers } };
         var type = new JsonObject();
@@ -289,6 +352,12 @@ public static class Trade
             type["rarity"] = Option("nonunique");
             var category = Category(item);
             if (category != null) type["category"] = Option(category);
+            if (item.Rarity == "Normal" && !rows.Any(r => r.Picked))
+            {
+                // A plain base sells for what can still be made of it, so only the same kind counts.
+                type["rarity"] = Option("normal");
+                if (item.ItemLevel is { } level and >= 65) type["ilvl"] = new JsonObject { ["min"] = level >= 82 ? 82 : level >= 75 ? 75 : 65 };
+            }
             // What a charm does is its base. Anything else goes by base only when there are no stats to go by.
             if ((category is null or "flask.charm" || !rows.Any(r => r.Picked)) && BaseName(item) is { } name) query["type"] = name;
         }
@@ -308,6 +377,9 @@ public static class Trade
         var filters = new JsonObject();
         if (type.Count > 0) filters["type_filters"] = new JsonObject { ["filters"] = type };
         if (equipment.Count > 0) filters["equipment_filters"] = new JsonObject { ["filters"] = equipment };
+        if (options.OwnMods && !item.Corrupted)
+            filters["misc_filters"] = new JsonObject { ["filters"] = new JsonObject { ["corrupted"] = Option("false") } };
+        if (recent) filters["trade_filters"] = new JsonObject { ["filters"] = new JsonObject { ["indexed"] = Option("3days") } };
         query["filters"] = filters;
         return new JsonObject { ["query"] = query, ["sort"] = new JsonObject { ["price"] = "asc" } }.ToJsonString();
     }
@@ -321,7 +393,8 @@ public static class Trade
         var name = item.Base.StartsWith("Superior ") ? item.Base["Superior ".Length..] : item.Base;
         if (item.Rarity != "Magic" || item.Unidentified) return name.Length > 0 ? name : null;
         if (Regex.Match(name, @"\b\w+ Charm\b") is { Success: true } charm) return charm.Value;
-        if (!item.AffixTypesKnown) return null;
+        if (!item.AffixTypesKnown)
+            return KnownBases.Value.Where(b => $" {name} ".Contains($" {b} ", StringComparison.OrdinalIgnoreCase)).MaxBy(b => b.Length);
         foreach (var affix in item.Mods.Select(m => m.AffixName).OfType<string>().Where(a => a.Length > 0))
         {
             if (name.StartsWith(affix + " ")) name = name[(affix.Length + 1)..];

@@ -86,6 +86,25 @@ internal static class Native
     [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
     [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr obj);
     [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(uint access, bool inherit, uint id);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, System.Text.StringBuilder name, ref uint size);
+
+    /// <summary>Where a window's program is installed. Asks Windows only for that, with the least access there is.</summary>
+    public static string? ProgramOf(IntPtr window)
+    {
+        GetWindowThreadProcessId(window, out var id);
+        var process = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, (uint)id);
+        if (process == IntPtr.Zero) return null;
+        try
+        {
+            var name = new System.Text.StringBuilder(1024);
+            var size = (uint)name.Capacity;
+            return QueryFullProcessImageName(process, 0, name, ref size) ? name.ToString() : null;
+        }
+        finally { CloseHandle(process); }
+    }
+
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]

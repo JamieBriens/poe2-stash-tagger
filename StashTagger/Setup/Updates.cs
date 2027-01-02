@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,7 +10,8 @@ namespace StashTagger.Setup;
 public sealed record Release(Version Version, string Url, long Size, string Sha256);
 
 /// <summary>Asks GitHub for the latest release. Nothing is downloaded until the user says so.</summary>
-public sealed class Updates(HttpClient http, Version current)
+/// <param name="candidate">This is a test build of that version, so the real one is newer.</param>
+public sealed class Updates(HttpClient http, Version current, bool candidate = false)
 {
     public const string Page = "https://github.com/JamieBriens/poe2-stash-tagger/releases/latest";
     public const string SetupName = "StashTagger-Setup.exe";
@@ -18,12 +20,15 @@ public sealed class Updates(HttpClient http, Version current)
     private const long Biggest = 400L << 20;
 
     public static Version Current { get; } = Three(typeof(Updates).Assembly.GetName().Version!);
+    /// <summary>In full, such as 1.1.0 or 1.1.0-rc.2.</summary>
+    public static string Name { get; } = typeof(Updates).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? Current.ToString();
+    public static bool IsCandidate => Name.Contains('-');
     public static string DownloadFolder => Path.Combine(Path.GetTempPath(), "StashTagger-update");
 
     public static HttpClient Client()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd($"StashTagger/{Current}");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"StashTagger/{Name}");
         return http;
     }
 
@@ -46,7 +51,7 @@ public sealed class Updates(HttpClient http, Version current)
         try
         {
             var release = JsonNode.Parse(json);
-            if (!Version.TryParse(((string?)release?["tag_name"])?.TrimStart('v'), out var version) || Three(version) <= current) return null;
+            if (!Version.TryParse(((string?)release?["tag_name"])?.TrimStart('v'), out var version) || Three(version) < current || Three(version) == current && !candidate) return null;
             // Only our own setup file, from our own releases, with the fingerprint GitHub took when it was uploaded.
             return (release!["assets"] as JsonArray ?? []).Where(a => (string?)a?["name"] == SetupName)
                 .Select(a => new Release(Three(version), (string?)a!["browser_download_url"] ?? "", (long?)a["size"] ?? 0, (string?)a["digest"] ?? ""))

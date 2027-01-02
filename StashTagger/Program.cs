@@ -36,7 +36,7 @@ internal static class Program
     private static int RunSetup(string program)
     {
         var places = InstallPlaces.Real;
-        UI.SetupWindow.ToInstall(Updates.Current.ToString(), places, (desktop, startup) => PutAndStart(program, places, desktop, startup)).ShowDialog();
+        UI.SetupWindow.ToInstall(Updates.Name, places, (desktop, startup) => PutAndStart(program, places, desktop, startup)).ShowDialog();
         return 0;
     }
 
@@ -58,7 +58,7 @@ internal static class Program
             using (var single = new OneAtATime())
             {
                 if (!single.TakeOver(TimeSpan.FromSeconds(20))) return StillRunning;
-                Install.Put(program, Updates.Current.ToString(), places, desktop, startup);
+                Install.Put(program, Updates.Name, places, desktop, startup);
             }
             Start(places.Exe);
             return null;
@@ -111,18 +111,19 @@ internal static class Program
     private static int SearchOnce(string item, string report)
     {
         if (ItemParser.Parse(File.ReadAllText(item)) is not { } parsed) return 2;
-        var options = new TradeOptions();
+        var options = TradeOptions.Fresh();
         var stats = Trade.Stats(parsed, new FilterStore(Path.Combine(Path.GetTempPath(), "StashTagger-no-such-folder")).Active, options);
+        var queries = Trade.Queries(parsed, stats, options);
         using var site = new Win32.TradeSite();
         using var done = new ManualResetEventSlim();
         TradeResult? result = null;
         new TradeSearch(site, () => DateTime.UtcNow, time => Task.Delay(time)).Ask(new TradeAsk
         {
-            Query = Trade.Query(parsed, stats, options), League = options.League, Done = r => { result = r; done.Set(); },
+            Query = queries.First, Wider = queries.Wider, Plainer = queries.Plainer, League = options.League, Done = r => { result = r; done.Set(); },
         });
         if (!done.Wait(TimeSpan.FromMinutes(1))) return 1;
-        File.WriteAllLines(report, [.. stats.Where(s => s.Picked).Select(s => $"picked: {s.Name} {s.Min}"), $"problem: {result!.Problem}", $"total: {result.Total}",
-            .. result.Listings.Select(l => $"{l.Price}: {string.Join(", ", l.Mods)}")]);
+        File.WriteAllLines(report, [.. stats.Where(s => s.Picked).Select(s => $"picked: {s.Name} {s.Min}"), $"problem: {result!.Problem}", $"plainer: {result.Plainer}", $"total: {result.Total}",
+            .. result.Listings.Select(l => $"{l.Price} [{l.Listed:MM-dd HH:mm}]: {string.Join(", ", l.Mods)}")]);
         return result.Problem == null ? 0 : 1;
     }
 

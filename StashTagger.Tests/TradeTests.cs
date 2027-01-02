@@ -28,7 +28,7 @@ public class TradeTests
         Assert.Contains("Stun Threshold", Names(false));
         Assert.Contains("Light Radius", Names(false));
         var life = stats.Single(s => s.Name == "Total life");
-        Assert.Equal((120d, 102d, null), (life.Value, life.Min, life.Max));
+        Assert.Equal((120d, 96d, null), (life.Value, life.Min, life.Max));
         Assert.Equal(71, stats.Single(s => s.Name == "Total resistances").Value);
     }
 
@@ -37,7 +37,8 @@ public class TradeTests
     {
         var set = new FilterSet { Name = "Mine", Filters = [new Filter { Name = "Light", Enabled = true, Action = Verdict.Check,
             StatGroups = [new StatGroup { Match = StatMatch.AtLeast, Count = 1, Stats = [new StatFilter { Stat = "Light Radius", Min = 5 }] }] }] };
-        Assert.Equal(["10% increased Light Radius"], Trade.Stats(Boots(), set, new TradeOptions()).Where(s => s.Picked).Select(s => s.Name));
+        Assert.Contains("10% increased Light Radius", Trade.Stats(Boots(), set, new TradeOptions()).Where(s => s.Picked).Select(s => s.Name));
+        Assert.Equal(["10% increased Light Radius"], Trade.Stats(Boots(), set, new TradeOptions { MostStats = 1 }).Where(s => s.Picked).Select(s => s.Name)); // before the rest
         set.Filters[0].Enabled = false;
         Assert.DoesNotContain(Trade.Stats(Boots(), set, new TradeOptions()), s => s.Picked && s.Name.Contains("Light Radius"));
     }
@@ -141,11 +142,13 @@ public class TradeTests
         try
         {
             var file = Path.Combine(folder, "deep", "market.json");
-            Assert.Equal("Similar", TradeOptions.Load(file).Mode);
+            Assert.Equal("Like the game", TradeOptions.Load(file).Mode);
             new TradeOptions { League = "Mine", MinPercent = 70 }.Save(file);
             Assert.Equal(("Mine", 70d), (TradeOptions.Load(file).League, TradeOptions.Load(file).MinPercent));
             File.WriteAllText(file, "{ nope");
-            Assert.Equal(85, TradeOptions.Load(file).MinPercent);
+            Assert.Equal(80, TradeOptions.Load(file).MinPercent);
+            File.WriteAllText(file, """{ "mode": "Similar", "minPercent": 85 }"""); // saved by 1.2.1
+            Assert.Equal("Like the game", TradeOptions.Load(file).Mode);
         }
         finally { Directory.Delete(folder, true); }
     }

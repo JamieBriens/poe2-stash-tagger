@@ -76,7 +76,7 @@ internal sealed class InputHook : IDisposable
             var message = (int)wParam;
             if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN)
             {
-                var (swallow, action) = _state.Down((int)data.VkCode, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey));
+                var (swallow, action) = _state.Down((int)data.VkCode, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey), Held(Keys.Menu));
                 if (action is { } a)
                 {
                     Native.GetCursorPos(out var at);
@@ -99,7 +99,7 @@ internal sealed class InputHook : IDisposable
     {
         var message = (int)wParam;
         if (code >= 0 && message == Native.WM_LBUTTONDOWN && _gameForeground())
-            _clicked(Marshal.PtrToStructure<Native.MouseHook>(lParam).Pt, Held(Keys.ControlKey) && Held(Keys.ShiftKey)); // never swallowed
+            _clicked(Marshal.PtrToStructure<Native.MouseHook>(lParam).Pt, TriggerState.OpensMarket(Held(Keys.ShiftKey), Held(Keys.ControlKey), Held(Keys.Menu))); // never swallowed
         if (code >= 0 && message is Native.WM_XBUTTONDOWN or Native.WM_XBUTTONUP or Native.WM_MBUTTONDOWN or Native.WM_MBUTTONUP)
         {
             var data = Marshal.PtrToStructure<Native.MouseHook>(lParam);
@@ -108,7 +108,7 @@ internal sealed class InputHook : IDisposable
                 : (data.MouseData >> 16) == 1 ? (int)Keys.XButton1 : (int)Keys.XButton2;
             if (message is Native.WM_XBUTTONDOWN or Native.WM_MBUTTONDOWN)
             {
-                var (swallow, action) = _state.Down(button, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey));
+                var (swallow, action) = _state.Down(button, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey), Held(Keys.Menu));
                 if (action is { } a) _post(a, data.Pt);
                 if (swallow) return 1;
             }

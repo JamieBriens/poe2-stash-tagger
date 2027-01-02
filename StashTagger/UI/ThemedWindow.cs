@@ -70,7 +70,7 @@ public abstract class ThemedWindow : Window
     /// <summary>The overlay's colours, a little brighter for a dark window.</summary>
     protected static SolidColorBrush Paint(Verdict v) => Solid(v switch
     {
-        Verdict.Market => "#4FE08A", Verdict.Check => "#FFD166", Verdict.Disenchant => "#C77DFF", _ => "#BFD0F2",
+        Verdict.Market => "#4FE08A", Verdict.Check => "#FFD166", Verdict.Craft => "#FF9A57", Verdict.Disenchant => "#C77DFF", _ => "#BFD0F2",
     });
 
     protected TextBlock Say(string text, bool soft = false, double size = 0, FontWeight? weight = null, bool trim = false, double margin = 0)

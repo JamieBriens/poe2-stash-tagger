@@ -25,5 +25,9 @@ public sealed class ParsedItem
     /// <summary>True when the text came with prefix/suffix headers (Ctrl+Alt+C).</summary>
     public bool AffixTypesKnown { get; set; }
 
+    public bool SameAs(ParsedItem other) =>
+        (ItemClass, Rarity, Name, Base, ItemLevel, Corrupted, Unidentified) == (other.ItemClass, other.Rarity, other.Name, other.Base, other.ItemLevel, other.Corrupted, other.Unidentified)
+        && Mods.Select(m => m.Text).Order(StringComparer.Ordinal).SequenceEqual(other.Mods.Select(m => m.Text).Order(StringComparer.Ordinal));
+
     public int Affixes(ModKind kind) => Mods.Where(m => m.Kind == kind).Select(m => m.Group).Distinct().Count();
 }

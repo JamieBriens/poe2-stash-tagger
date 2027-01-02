@@ -25,6 +25,18 @@ public sealed class FilterStore
     /// <summary>Files that couldn't be read. They are left alone.</summary>
     public IReadOnlyList<string> Problems { get; private set; } = [];
 
+    /// <summary>For every set. Most people only craft on white and blue items.</summary>
+    public CraftLimit CraftUpTo { get; private set; } = CraftLimit.Magic;
+
+    public void CraftOn(CraftLimit upTo)
+    {
+        CraftUpTo = upTo;
+        foreach (var set in _sets) set.CraftUpTo = upTo;
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(CraftFile, upTo.ToString());
+    }
+
+    private string CraftFile => Path.Combine(_folder, "craft.txt");
     private string ActiveFile => Path.Combine(_folder, "active.txt");
 
     public void Reload()
@@ -46,6 +58,8 @@ public sealed class FilterStore
                     problems.Add($"{Path.GetFileName(file)}: {e.Message}");
                 }
         Problems = problems;
+        CraftUpTo = File.Exists(CraftFile) && Enum.TryParse<CraftLimit>(File.ReadAllText(CraftFile).Trim(), true, out var upTo) && Enum.IsDefined(upTo) ? upTo : CraftLimit.Magic;
+        foreach (var set in _sets) set.CraftUpTo = CraftUpTo;
         var wanted = File.Exists(ActiveFile) ? File.ReadAllText(ActiveFile).Trim() : "";
         Active = _sets.FirstOrDefault(s => Same(s.Name, wanted)) ?? _sets[0];
     }
@@ -70,6 +84,7 @@ public sealed class FilterStore
     {
         var copy = FilterSet.Copy(set);
         copy.Name = Unique(set.Name + " copy");
+        copy.CraftUpTo = CraftUpTo;
         Save(copy);
         _sets.Add(copy);
         return copy;
@@ -85,6 +100,7 @@ public sealed class FilterStore
         if (set.Filters.Count == 0) throw new IOException("That file has no filters in it.");
         var name = set.Name.Trim().Length > 0 ? set.Name.Trim() : Path.GetFileNameWithoutExtension(file);
         set.Name = Unique(name.Length > 80 ? name[..80] : name);
+        set.CraftUpTo = CraftUpTo;
         Save(set);
         _sets.Add(set);
         return set;

@@ -1,7 +1,8 @@
 # StashTagger
 
 A small overlay for Path of Exile 2 that marks stash and inventory items **Market**, **Check**,
-**Disenchant** or **Vendor** as you go through them.
+**Craft**, **Disenchant** or **Vendor** as you go through them. It also labels ritual rewards, expedition dealers, merchants and
+other item windows, and currency you can send to its own stash tab.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
@@ -12,12 +13,17 @@ This product isn't affiliated with or endorsed by Grinding Gear Games in any way
 **Grinding Gear Games has not approved StashTagger, and nobody can promise it is safe to use.** They don't approve individual
 tools, and say they can't guarantee whether a tool is allowed. You use it at your own risk.
 
-What it does to stay close to their rules: it only acts when you press a button, each press reads the screen or the
+What it does to stay close to their rules: it only acts when you press something, each press reads the screen or the
 clipboard once, it sends nothing to the game but one copy (Ctrl+C), never clicks or moves the mouse for you, and never reads
 the game's memory or changes its files.
 
+Worth knowing: in towns and hideouts a left click that may have opened the stash is followed by one picture of the game window, to
+label currency, and to know it is in a town StashTagger reads the area names in the game's log file. Both can be turned off in the
+tray menu. With `scanWithFirstItem` on (it is off at first) a press takes a picture **and** copies the item; whether that is
+still one read per press isn't clear.
+
 What isn't clearly allowed: prices come from the trade site's own search, which isn't in their developer documentation.
-Turn that off with "Prices on labels" in the market window's options, and don't use Ctrl + side button.
+Nothing is searched unless you hold Alt or Ctrl with the side button, or turn on automatic prices in the market window's options.
 
 ## Install
 
@@ -41,11 +47,18 @@ Offline try-out on a picture (no keys, screen or clipboard):
 One market search by itself, from an item's copied text (uses the network):
 `StashTagger.exe --search item.txt results.txt`
 
+## Keys beside the mouse
+
+Once a stash or the inventory has been read, a small list of the keys you can use follows the mouse over its items, on the
+left, as the game's own does on the right. It goes by the mouse's position and the slots already found, and reads nothing.
+Turn it off in the tray menu: **Show keys beside the mouse**.
+
 ## Keys (tray, Keys and settings..., then restart)
 
 | key | does |
 | --- | --- |
-| Mouse side button 1 | On an item: tag it (hover it first). Well away from the items: scan (reads the screen once and finds the grids). |
+| Mouse side button 1 | On an item: tag it (hover it first). Well away from the items: scan (takes a picture and finds the grids). |
+| Alt + side button 1 | The same, and look its price up. |
 | Ctrl + side button 1 | Look the item up on the trade site and show the results in a window over the game. |
 | Shift + side button 1 | Open the filters. |
 | F8 | Clear all tags |
@@ -64,30 +77,62 @@ Esc, Space, the left/right arrows, and clicking a stash tab or a close button cl
 closing the stash or changing tab can be added as `closeKeys` in settings.json; otherwise press **F8**.
 Typing a space in the stash search box clears them too.
 
-**Ctrl + Shift + left click** on an item opens the game's own market, so the labels hide. **Esc** brings them back with
+**Ctrl + Shift + left click**, or **Shift + Alt + left click** (Price Check), on an item opens the game's own market, so the labels hide. **Esc** brings them back with
 their prices; if you close the market another way, the next side press does.
 
 Each box says what to do: **Market** (list with Ange), **Check** (price check it), **Disenchant** or **Vendor**
-(sell it for gold). Very small slots use Mkt, Chk, Dis and Ven.
+(sell it for gold). **Craft** is a base or a good start worth putting currency into. **Skip** is something in a shop or reward
+window that isn't worth taking. **Stash** is currency for a stash tab of its own. Very small slots use Mkt, Chk, Cft, Dis and Ven.
+
+## Ritual, expedition and other windows
+
+Hover an item in any window and press the **side button**, as in the stash. StashTagger looks for slots around the mouse, so no
+window has to be known beforehand. If it can't make the slots out, the label goes where the mouse was. With `scanWithFirstItem`
+off, the first press only takes the picture.
+
+Clicking an item drops its label, and clicking anywhere else in the window drops them all, as that can be a reroll.
+
+Waystones, tablets and logbooks with affixes get **Check**. Omens, runes and other currency get no price.
+
+## Currency for stash tabs
+
+Press your inventory key (**I**) and every stack in the inventory gets **Stash**, except Scrolls of Wisdom. That press takes one
+picture of the game window; nothing is copied. 
+
+Opening the stash opens the inventory too. In towns and hideouts, a left click that may have opened it is followed by one picture
+0.8 seconds later; nothing is copied. If you had to walk to the stash first, that picture can come too early: the first
+**side button** press then does it. To know whether you are in a town, StashTagger reads the area names in the game's own log file
+(`logs\Client.txt`) and uses nothing else from it. Turn this off in the tray menu, under **Label currency for stash tabs**:
+**Also when a click opens the stash (towns and hideouts)**.
+
+If your key isn't I, change `inventoryKey` in settings.json. The same key in the chat takes a picture too, which does nothing without an inventory.
+
+Stacks are known by the number in their corner, and gems by the white numeral at the bottom right. Press the **side button** on one to have it read: its icon is remembered with its
+kind, and it loses the label if you have no tab for that kind.
+
+Turn it off, or untick the kinds you have no tab for, in the tray menu under **Label currency for stash tabs**. The game
+doesn't say which affinities you have set. Icons are kept in `%APPDATA%\StashTagger\icons.json`.
 
 ## What one press does
 
 - First press on a tab: one capture of the game window for the layout. Nothing else.
 - Scan (pressed off the items): one capture of the game window.
 - Tag: sends the copy chord (Ctrl+C) once, then reads the clipboard once when the game fills it.
-- `"scanWithFirstItem": true` in the settings saves a press: the first press on a tab, or on an item that may have moved,
-  takes the capture **and** copies the item. Grinding Gear Games' policy allows reading the screen or clipboard once per
+- `"scanWithFirstItem": true` in the settings saves a press: every press on an item takes one
+  capture **and** copies the item. The capture shows the green the game paints under the item, which is what puts the label in
+  the right place. Grinding Gear Games' policy allows reading the screen or clipboard once per
   press; whether that means one of each is not clear, so it is off unless you turn it on.
 - Shift + side button: opens the filter window. Reads nothing, sends nothing to the game.
-- Ctrl + side button: one copy and one clipboard read, then one market search. No screen read.
-- Holding a button does nothing more. No clicks, no mouse movement, no game memory or files. The
+- Ctrl + side button: one copy and one clipboard read, then one market search (a second if that finds next to nothing). No screen read.
+- Holding a button does nothing more. No clicks, no mouse movement, no game memory. The only game file read is its
+  log, for the area name (see Currency for stash tabs). The
   only network use is the market search below and the update check; both can be turned off. The tag replaces what was on your clipboard.
 
 ## Filters
 
 Hold **Shift** and press the **side button** (or tray, **Filters...**) to open the filter editor. Esc closes it.
 
-- A **filter set** holds filters for Market, Check, Disenchant and Vendor. They are tried in that order and the
+- A **filter set** holds filters for Market, Check, Craft, Disenchant and Vendor. They are tried in that order and the
   first that matches decides; "Anything else" covers the rest.
 - **Standard** and **Build examples** are built in and can't be changed. **Duplicate** one and edit the copy. Its numbers are
   starting guesses, not prices.
@@ -97,6 +142,14 @@ Hold **Shift** and press the **side button** (or tray, **Filters...**) to open t
   `#% increased Light Radius`.
 - An item has to pass every stat group. For a build, use two: at least 3 general stats, **and** at least 1 of the
   stats the build needs. Build examples has some ready made; only fire and light radius is switched on.
+- **Base types** limits a filter to some bases, such as Sapphire Ring. That is how Standard finds white and magic rings, amulets and
+  belts to craft on (from item level 75); the bases are those NeverSink's filter ranks highest.
+- **Craft on**, below the filters, sets the rarest items that can get Craft: nothing, white, white and blue (the standard), or any.
+  It goes for every filter set; rarer items go on to the other filters. It is kept on your computer and isn't part of an exported set.
+- **Affix Score** adds up how good the affixes are for the item's type: about 1 for a great roll, more for movement speed,
+  spirit or skill levels, and little for a weak one. Standard uses 4 for Market, 2 for Check, and 1.4 with an open affix
+  for Craft. It is this app's own judgement, not market data.
+- **Open Affixes** is at least how many affixes there is still room for.
 - Changes save by themselves, and items already labelled update at once. The last item you read is shown with
   the filter that caught it.
 - **Export** saves a set as one file to share. **Import** adds someone else's as a new set; it never replaces yours
@@ -107,15 +160,20 @@ Your sets are in `%APPDATA%\StashTagger\filters`, outside the program folder, so
 
 ## Market search
 
-Labels get the cheapest similar listing in the bottom left corner, Market and Check items first. "..." is searching, "wait" is
+Hold **Alt** with the **side button** to label an item and get the cheapest similar listing in its bottom left corner. A press without
+Alt never searches, and keeps a price already there. To price labels without Alt, set **Look prices up** in the market window's options;
+that uses up the site's limit quickly. "..." is searching, "wait" is
 holding back for the site's limit (it fills in by itself), A Check with two prices, such as
 "1 regal ~1 ex", has a cheapest that is too low and a usual (middle) price that isn't. "none" is nothing similar for sale, "unid" is unidentified,
 "-" is nothing to search by, "?" is a problem.
-**Options** in the market window can price only Market and Check, or nothing.
 
 Hover an item, hold **Ctrl** and press the **side button** for a window with the ten cheapest and everything that was
 searched for. Change it and search again, or open the same search on the trade site in your browser.
 
+- **Like the game** searches for every mod of the item, each between 80% and 120% of its roll, as the game's own price check does.
+- Listings of the last 3 days go first: a price left from longer ago is often one nobody can buy at. With fewer than three, a
+  second search takes any age. If nothing at all is found, a label is priced by the four best mods, shown as "1 ex+": worth at least
+  that. Each search counts towards the limits. Turn this off with **Listings of the last 3 days first** in the market window's options.
 - The filters label an item at once; the price then decides, if it can. Market: even the cheapest is worth selling for.
   Check: the cheapest is low but the middle one isn't. Otherwise Disenchant or Vendor, whichever your filters use for
   items not worth selling. With no price, or one that can't be judged, the filters' label stays.
@@ -129,9 +187,11 @@ searched for. Change it and search again, or open the same search on the trade s
   The site's own count is followed, so searches in your browser are included. The same search is reused for 10 minutes.
 - If the site refuses or asks to slow down, all searches stop for a while and nothing is retried until then.
 
-- It picks the stats your active filters look for, strongest first, up to four. Light radius, stun threshold and
-  other weak rolls are left out unless a filter asks for them. Life and resistances are added up.
-- **Similar**: at least 85% of each roll, no maximum. **Close match**: 90% to 110%. **Loose**: 80%, and one picked mod
+- Light radius, stun threshold and other weak rolls are left out unless a filter asks for them. The other ways of searching pick up to
+  four stats, those your filters look for first, and add up life and resistances.
+- **Like the game** (the default): armour and jewellery by their own mods, each from 80% to 120% of its roll, as the
+  game's Price Check does. Weapons go by DPS. It finds few items, so a rare mix may find none.
+- **Similar**: totals instead of single mods, at least 80% of each roll, no maximum. **Close match**: 90% to 110%. **Loose**: 80%, and one picked mod
   may be missing. Armour and DPS totals are always required. Any number can be changed.
 - Uniques are searched by name. Charms, and items with no stats worth picking, are searched by their base. Runes and enchants are ignored.
 - **League** must be spelled as the trade site spells it. Change it there when a new league starts.
@@ -146,13 +206,14 @@ THIRD-PARTY-NOTICES.txt). To refresh them: download its `stats.ndjson`, run
 - Left-clicking a labelled item (to move it, or hand it to a vendor) drops its label. That reads nothing, so the
   label goes even if the item stays; press the side button on it to label it again.
 - Rescan per tab and whenever a panel moves.
-- The footprint is worked out from the picture and can be wrong for some items.
+- The footprint comes from the game's green highlight when it can be seen. With `scanWithFirstItem` off it is worked out from an
+  older picture and can be wrong for some items.
 - If a popup covers slots during a scan the status line says so. Those items are looked at again when you press
   on them. With `scanWithFirstItem` off they are placed by where the cursor is, so scan again off the items.
 - "doesn't fit that slot" means the copied text didn't match the item's shape. Press it again: that takes a
   fresh picture of it.
-- Only one stash grid and one inventory grid are looked for.
-- If no grid is found nothing is coloured; the status line says so. Setting the tab type with F9 overrides this.
+- One stash grid, one inventory grid and one other window are looked for at a time.
+- If no grid is found the label goes where the mouse was, and the status line says so. Setting the tab type with F9 overrides this.
 - Nudge the overlay with the offset values in settings.json.
 
 ## Tried and not tried
@@ -160,6 +221,8 @@ THIRD-PARTY-NOTICES.txt). To refresh them: download its `stats.ndjson`, run
 - Used in the game on one computer: 2560x1440, windowed fullscreen, Windows 10.
 - Other resolutions, ultrawide and other panel layouts: tested only on scaled and rearranged pictures.
 - Quad tabs: tried on one real tab without a sub-tab row, and made-up pictures.
+- Ritual, expedition and merchant windows: made-up pictures and pieces of a real stash tab only, not the windows themselves.
+- Currency icons: told apart on jewels, rings and amulets from real pictures. Stack numbers: checked on real pictures with stacks of 1, 2, 4 and 6, and with the game's other digits drawn over real item art.
 - HDR, and gamma or colour filters that change the slot colours: not tried.
 - Item texts in languages other than English are not read.
 
@@ -173,6 +236,9 @@ Needs the .NET 10 SDK on Windows.
 
 Tests that need real screenshots are skipped: the pictures show chat and other players, so they aren't here. The setup file in a
 release is the built `StashTagger.exe` under the name `StashTagger-Setup.exe`.
+
+`tools/make_setup.sh` (Git Bash) makes that setup file: a numbered test build of the next version, such as 1.1.0-rc.1, or with
+`--release` the version itself. The number in `StashTagger.csproj` only goes up after a release.
 
 ## Item sizes
 

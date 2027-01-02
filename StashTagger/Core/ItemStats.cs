@@ -58,7 +58,7 @@ public sealed class ItemStats
     private static readonly string[] Computed =
     [
         "Total Resistances", "Armour", "Evasion", "Energy Shield", "Physical DPS", "Elemental DPS", "Total DPS",
-        "Quality", "Rune Sockets", "Open Prefixes and Suffixes",
+        "Quality", "Rune Sockets", "Open Prefixes and Suffixes", "Open Affixes", AffixScore.Name,
     ];
 
     /// <summary>The ready-made stats, for the editor's list.</summary>
@@ -71,9 +71,14 @@ public sealed class ItemStats
     public ItemStats(ParsedItem item)
     {
         _item = item;
+        var rolled = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase); // without what the base or a rune gives
         foreach (var mod in item.Mods)
             foreach (var (name, pattern) in Lines)
-                if (Read(pattern, mod.Text) is { } v) Add(name, v);
+                if (Read(pattern, mod.Text) is { } v)
+                {
+                    Add(name, v);
+                    if (mod.Kind is not (ModKind.Implicit or ModKind.Rune or ModKind.Enchant)) rolled[name] = rolled.GetValueOrDefault(name) + v;
+                }
 
         double Get(string n) => _values.GetValueOrDefault(n);
         Add("Total Resistances", Get("Fire Resistance") + Get("Cold Resistance") + Get("Lightning Resistance")
@@ -91,6 +96,20 @@ public sealed class ItemStats
         Add("Total DPS", physical + elemental + Damage("Chaos Damage") * speed);
         Add("Quality", Property("Quality"));
         if (item.Properties.TryGetValue("Sockets", out var sockets)) Add("Rune Sockets", sockets.Count(c => c == 'S'));
+        if (item is { Unidentified: false, Corrupted: false, Mirrored: false, Rarity: "Rare" or "Magic" })
+        {
+            // Without the prefix and suffix headings an affix with two lines counts twice, so there may be more room than this.
+            var most = item.Rarity == "Magic" ? 2 : item.ItemClass.Equals("Jewels", StringComparison.OrdinalIgnoreCase) ? 4 : 6;
+            var used = item.AffixTypesKnown ? item.Affixes(ModKind.Prefix) + item.Affixes(ModKind.Suffix) : item.Mods.Count(m => m.Kind == ModKind.Explicit);
+            Add("Open Affixes", Math.Max(0, most - used));
+        }
+        if (item is { Unidentified: false, Rarity: "Rare" or "Magic" })
+        {
+            foreach (var total in new[] { "Armour", "Evasion", "Energy Shield", "Physical DPS", "Elemental DPS" })
+                if (_values.TryGetValue(total, out var t)) rolled[total] = t;
+            // A sceptre has its spirit from the start; anywhere else it is an affix.
+            Add(AffixScore.Name, AffixScore.Total(item.ItemClass, rolled));
+        }
         // Only known when the copied text says which mods are prefixes and suffixes.
         if (item is { Rarity: "Rare", AffixTypesKnown: true, Corrupted: false })
             Add("Open Prefixes and Suffixes", Math.Max(0, 3 - item.Affixes(ModKind.Prefix)) + Math.Max(0, 3 - item.Affixes(ModKind.Suffix)));

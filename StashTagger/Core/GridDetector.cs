@@ -9,7 +9,8 @@ public static class GridDetector
     private const double SomeEvidence = 0.15; // at the default position: unclear rather than absent
     private const double WeakLine = 0.15;
 
-    public static IReadOnlyList<Grid> Detect(PixelImage image, DetectionOptions? options = null)
+    /// <param name="at">Where the mouse is: if that isn't on the stash or inventory, a grid of any size is looked for around it.</param>
+    public static IReadOnlyList<Grid> Detect(PixelImage image, DetectionOptions? options = null, Point? at = null)
     {
         options ??= new DetectionOptions();
         var size = new Size(image.Width, image.Height);
@@ -36,7 +37,124 @@ public static class GridDetector
                         ?? Fallback(near, wide, pack);
         if (inventory != null) inventory = Settle(inventory, pack);
         if (inventory != null) result.Add(Offset(inventory, options.InventoryOffset));
+
+        if (at is { } p) result.AddRange(Windows(exact, near, wide, size, result, [p]));
         return result;
+    }
+
+    /// <summary>The same as giving Detect each of these points in turn, for the one price.</summary>
+    public static IReadOnlyList<Grid> Windows(PixelImage image, IReadOnlyList<Grid> others, IEnumerable<Point> points)
+    {
+        var size = new Size(image.Width, image.Height);
+        var maps = LineMap.Build(image, 0, 1, Math.Max(2, (int)Math.Round(3 * Geometry.Scale(size))));
+        return Windows(maps[0], maps[1], maps[2], size, others, points);
+    }
+
+    private static List<Grid> Windows(LineMap exact, LineMap near, LineMap wide, Size size, IReadOnlyList<Grid> others, IEnumerable<Point> points)
+    {
+        var edge = (float)(30 * Geometry.Scale(size));
+        var taken = others.Where(g => g.Detected).Select(g => g.Bounds).ToList();
+        return points.Where(p => !taken.Any(t => RectangleF.Inflate(t, edge, edge).Contains(p)))
+            .Select(p => Around(exact, near, wide, p, Geometry.Pitch(GridKind.Stash, size), taken)).OfType<Grid>().ToList();
+    }
+
+    private const int Reach = 2; // slots each way that are looked at around the mouse
+    private const double WindowAccept = 0.45; // real slots measure 0.36 to 0.89, nearly all over 0.47
+
+    /// <summary>A grid of unknown extent, from the lines around the mouse. Every window uses the stash's slot size.</summary>
+    private static Grid? Around(LineMap exact, LineMap near, LineMap wide, Point at, double pitch, IReadOnlyList<RectangleF> taken)
+    {
+        var (score, x, y) = Phase(near, at, pitch, taken);
+        if (score < WindowAccept) return null;
+        var cell = new Grid(GridKind.Window, x, y, pitch) { Slots = new Size(1, 1) };
+        var area = Grow(near, wide, cell, new Rectangle(0, 0, 1, 1), taken);
+        if (area.Width * area.Height < 4) return null;
+        var rough = new Grid(GridKind.Window, x + area.X * pitch, y + area.Y * pitch, pitch) { Slots = area.Size };
+        return Refine(exact, rough) with { Confidence = score, Detected = true };
+    }
+
+    /// <summary>Where the lines fall, for one slot size. The score is how complete the clearest part of the slot borders around the mouse are.</summary>
+    private static (double Score, double X, double Y) Phase(LineMap near, Point at, double pitch, IReadOnlyList<RectangleF> taken)
+    {
+        const int across = 2 * Reach + 1;
+        var best = (Score: 0.0, X: 0.0, Y: 0.0);
+        var sides = new double[2 * across * (across + 1)];
+        var off = new double[sides.Length]; // the same, but through the middle of the slots: busy art has lines there too
+        var half = (int)Math.Round(pitch / 2);
+        var margin = (int)Math.Max(1, pitch / 14); // the corners belong to both lines
+        // Lines of a grid that is known already say nothing about another one beside it.
+        bool Known(double lx, double ly) => taken.Any(t => lx > t.Left - margin && lx < t.Right + margin && ly > t.Top - margin && ly < t.Bottom + margin);
+        for (var px = 0; px < (int)Math.Ceiling(pitch); px++)
+            for (var py = 0; py < (int)Math.Ceiling(pitch); py++)
+            {
+                double left = at.X - px - Reach * pitch, top = at.Y - py - Reach * pitch;
+                var n = 0;
+                for (var line = 0; line <= across; line++)
+                    for (var k = 0; k < across; k++)
+                    {
+                        int fromY = (int)Math.Round(top + k * pitch) + margin, toY = (int)Math.Round(top + (k + 1) * pitch) - margin;
+                        int fromX = (int)Math.Round(left + k * pitch) + margin, toX = (int)Math.Round(left + (k + 1) * pitch) - margin;
+                        var (v, h) = ((int)Math.Round(left + line * pitch), (int)Math.Round(top + line * pitch));
+                        if (Known(v, (fromY + toY) / 2)) (off[n], sides[n++]) = (0, 0);
+                        else
+                        {
+                        off[n] = near.Vertical(v + half, fromY, toY) / (double)(toY - fromY);
+                        sides[n++] = near.Vertical(v, fromY, toY) / (double)(toY - fromY);
+                        }
+                        if (Known((fromX + toX) / 2, h)) (off[n], sides[n++]) = (0, 0);
+                        else
+                        {
+                        off[n] = near.Horizontal(h + half, fromX, toX) / (double)(toX - fromX);
+                        sides[n++] = near.Horizontal(h, fromX, toX) / (double)(toX - fromX);
+                        }
+                    }
+                // In the corner of a window only 9 of the 25 slots looked at are part of it, and those have 24 sides.
+                Array.Sort(sides, off);
+                var score = 0.0;
+                for (var k = sides.Length - 24; k < sides.Length; k++) score += (sides[k] - off[k]) / 24;
+                if (score > best.Score) best = (score, left + Reach * pitch, top + Reach * pitch);
+            }
+        return best;
+    }
+
+    /// <summary>Adds rows and columns for as long as they have visible lines; one hidden row or column doesn't end it.</summary>
+    private static Rectangle Grow(LineMap near, LineMap wide, Grid cell, Rectangle area, IReadOnlyList<RectangleF> taken)
+    {
+        // How much of the far side and the lines between its slots a further row or column shows.
+        double Shown(Rectangle strip, bool column, int farLine)
+        {
+            var r = cell.CellRect(strip.X, strip.Y, strip.Width, strip.Height);
+            if (taken.Any(t => Overlaps(t, r, cell.Pitch))) return 0;
+            int x0 = (int)r.Left, x1 = (int)r.Right, y0 = (int)r.Top, y1 = (int)r.Bottom;
+            var far = column ? wide.Vertical((int)Math.Round(cell.X + farLine * cell.Pitch), y0, y1) / (double)(y1 - y0)
+                : wide.Horizontal((int)Math.Round(cell.Y + farLine * cell.Pitch), x0, x1) / (double)(x1 - x0);
+            var between = Enumerable.Range(0, (column ? strip.Height : strip.Width) + 1).Select(k => column
+                ? near.Horizontal((int)Math.Round(cell.Y + (strip.Y + k) * cell.Pitch), x0, x1) / (double)(x1 - x0)
+                : near.Vertical((int)Math.Round(cell.X + (strip.X + k) * cell.Pitch), y0, y1) / (double)(y1 - y0))
+                .OrderDescending().Take((column ? strip.Height : strip.Width) / 2 + 1).Average(); // the frame around a window has another look
+            return (far + between) / 2;
+        }
+
+        bool grew;
+        do
+        {
+            grew = false;
+            for (var step = 1; step <= 2; step++)
+            {
+                if (area.Width + step <= 24)
+                {
+                    if (Shown(new Rectangle(area.Right + step - 1, area.Y, 1, area.Height), true, area.Right + step) >= 0.3) { area.Width += step; grew = true; }
+                    else if (Shown(new Rectangle(area.X - step, area.Y, 1, area.Height), true, area.X - step) >= 0.3) { area.X -= step; area.Width += step; grew = true; }
+                }
+                if (area.Height + step <= 24)
+                {
+                    if (Shown(new Rectangle(area.X, area.Bottom + step - 1, area.Width, 1), false, area.Bottom + step) >= 0.3) { area.Height += step; grew = true; }
+                    else if (Shown(new Rectangle(area.X, area.Y - step, area.Width, 1), false, area.Y - step) >= 0.3) { area.Y -= step; area.Height += step; grew = true; }
+                }
+                if (grew) break;
+            }
+        } while (grew);
+        return area;
     }
 
     /// <summary>

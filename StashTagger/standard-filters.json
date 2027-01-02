@@ -318,6 +318,24 @@
    ]
   },
   {
+   "name": "Excellent affixes",
+   "action": "Market",
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Affix Score",
+       "min": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
    "name": "Uniques",
    "action": "Check",
    "rarities": [
@@ -685,6 +703,309 @@
       }
      ]
     }
+   ]
+  },
+  {
+   "name": "Good affixes",
+   "action": "Check",
+   "rarities": [
+    "Rare"
+   ],
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Affix Score",
+       "min": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Rare base types",
+   "action": "Check",
+   "bases": [
+    "Absent Amulet",
+    "Corona Amulet",
+    "Distorted Amulet",
+    "Enriched Bloodstone Amulet",
+    "Enriched Crimson Amulet",
+    "Lament Amulet",
+    "Portent Amulet",
+    "Twisted Amulet",
+    "Dusk Amulet",
+    "Gloam Amulet",
+    "Penumbra Amulet",
+    "Tenebrous Amulet",
+    "Biostatic Ring",
+    "Grasping Ring",
+    "Kinetic Ring",
+    "Mnemonic Ring",
+    "Oneiric Ring",
+    "Vitalic Ring",
+    "Refined Breach Ring",
+    "Dusk Ring",
+    "Gloam Ring",
+    "Penumbra Ring",
+    "Tenebrous Ring",
+    "Forking Belt",
+    "Invoking Belt",
+    "Sinew Belt",
+    "Stalking Belt"
+   ]
+  },
+  {
+   "name": "Exceptional quality",
+   "action": "Check",
+   "rarities": [
+    "Normal",
+    "Magic"
+   ],
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Quality",
+       "min": 21
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Exceptional sockets",
+   "action": "Check",
+   "rarities": [
+    "Normal",
+    "Magic"
+   ],
+   "classes": [
+    "Body Armours",
+    "Bows",
+    "Crossbows",
+    "Quarterstaves",
+    "Staves",
+    "Two Hand Maces",
+    "Two Hand Swords",
+    "Two Hand Axes"
+   ],
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Rune Sockets",
+       "min": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Exceptional sockets, smaller items",
+   "action": "Check",
+   "rarities": [
+    "Normal",
+    "Magic"
+   ],
+   "classes": [
+    "Helmets",
+    "Gloves",
+    "Boots",
+    "Shields",
+    "Bucklers",
+    "Foci",
+    "Wands",
+    "Sceptres",
+    "Spears",
+    "Flails",
+    "One Hand Maces",
+    "One Hand Swords",
+    "One Hand Axes",
+    "Daggers",
+    "Claws"
+   ],
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Rune Sockets",
+       "min": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Waystones, tablets and logbooks with affixes",
+   "action": "Check",
+   "classes": [
+    "Waystones",
+    "Tablet",
+    "Expedition Logbooks"
+   ],
+   "rarities": [
+    "Magic",
+    "Rare"
+   ]
+  },
+  {
+   "name": "Best rings and amulets to craft on",
+   "action": "Craft",
+   "bases": [
+    "Amethyst Ring",
+    "Breach Ring",
+    "Prismatic Ring",
+    "Gold Amulet",
+    "Solar Amulet"
+   ],
+   "rarities": [
+    "Normal",
+    "Magic"
+   ],
+   "minItemLevel": 75,
+   "corrupted": false
+  },
+  {
+   "name": "Good rings, amulets and belts to craft on",
+   "action": "Craft",
+   "bases": [
+    "Ruby Ring",
+    "Sapphire Ring",
+    "Topaz Ring",
+    "Pearl Ring",
+    "Gold Ring",
+    "Unset Ring",
+    "Amber Amulet",
+    "Azure Amulet",
+    "Bloodstone Amulet",
+    "Jade Amulet",
+    "Lapis Amulet",
+    "Lunar Amulet",
+    "Stellar Amulet",
+    "Plate Belt",
+    "Utility Belt"
+   ],
+   "rarities": [
+    "Normal",
+    "Magic"
+   ],
+   "minItemLevel": 75,
+   "corrupted": false
+  },
+  {
+   "name": "Belts to try for a unique",
+   "action": "Craft",
+   "bases": [
+    "Heavy Belt",
+    "Utility Belt"
+   ],
+   "rarities": [
+    "Normal"
+   ],
+   "corrupted": false
+  },
+  {
+   "name": "Magic items with a strong affix",
+   "action": "Craft",
+   "rarities": [
+    "Magic"
+   ],
+   "corrupted": false,
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Affix Score",
+       "min": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A good start with room for more",
+   "action": "Craft",
+   "rarities": [
+    "Rare"
+   ],
+   "corrupted": false,
+   "minItemLevel": 65,
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Affix Score",
+       "min": 1.4
+      },
+      {
+       "stat": "Open Affixes",
+       "min": 1
+      }
+     ]
+    }
+   ],
+   "classes": [
+    "Boots",
+    "Gloves",
+    "Helmets",
+    "Body Armours",
+    "Shields",
+    "Bucklers",
+    "Foci",
+    "Rings",
+    "Amulets",
+    "Belts",
+    "Quivers"
+   ]
+  },
+  {
+   "name": "A good weapon with room for more",
+   "action": "Craft",
+   "rarities": [
+    "Rare"
+   ],
+   "corrupted": false,
+   "minItemLevel": 65,
+   "statGroups": [
+    {
+     "match": "All",
+     "stats": [
+      {
+       "stat": "Affix Score",
+       "min": 1.9
+      },
+      {
+       "stat": "Open Affixes",
+       "min": 1
+      }
+     ]
+    }
+   ],
+   "classes": [
+    "Bows",
+    "Crossbows",
+    "Wands",
+    "Staves",
+    "Quarterstaves",
+    "Sceptres",
+    "Spears",
+    "Flails",
+    "One Hand Maces",
+    "Two Hand Maces",
+    "One Hand Swords",
+    "Two Hand Swords",
+    "One Hand Axes",
+    "Two Hand Axes",
+    "Daggers",
+    "Claws",
+    "Talismans"
    ]
   },
   {

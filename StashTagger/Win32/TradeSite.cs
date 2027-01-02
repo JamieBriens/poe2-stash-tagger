@@ -9,7 +9,7 @@ internal sealed class TradeSite : ITradeSite, IDisposable
 {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 4 << 20 };
 
-    public TradeSite() => _http.DefaultRequestHeaders.UserAgent.ParseAdd($"StashTagger/{Setup.Updates.Current}");
+    public TradeSite() => _http.DefaultRequestHeaders.UserAgent.ParseAdd($"StashTagger/{Setup.Updates.Name}");
 
     public async Task<SiteReply> Send(string url, string? json)
     {

@@ -4,7 +4,11 @@ using System.Drawing.Text;
 
 namespace StashTagger.Core;
 
-public sealed record DrawnTag(RectangleF Area, Verdict Verdict, bool Red, string Price = "");
+public sealed record DrawnTag(RectangleF Area, Verdict Verdict, bool Red, string Price = "", bool Shop = false)
+{
+    /// <summary>What a shop or a reward window has isn't yours to sell or disenchant.</summary>
+    public string Word => Shop && Verdict is (Verdict.Disenchant or Verdict.Vendor) ? "Skip" : Verdict.ToString();
+}
 
 public sealed record Scene(Size Size, IReadOnlyList<DrawnTag> Tags, string Status, PointF StatusAt);
 
@@ -34,6 +38,34 @@ public static class OverlayRenderer
         return bitmap;
     }
 
+    /// <summary>
+    /// The picture without our own labels: their colour is taken off again, and their words and frames become unknown.
+    /// So labels can stay up while a picture is taken, and what is under them can still be seen.
+    /// </summary>
+    public static PixelImage Undo(PixelImage image, Scene scene)
+    {
+        var pixels = (int[])image.Pixels.Clone();
+        using var drawn = Render(scene);
+        var ours = PixelImage.FromBitmap(drawn);
+        var fill = (int)Math.Round(FillColors.Alpha * 255);
+        foreach (var tag in scene.Tags)
+        {
+            var area = Rectangle.Intersect(Rectangle.Inflate(Rectangle.Round(tag.Area), 1, 1), new Rectangle(0, 0, Math.Min(image.Width, ours.Width), Math.Min(image.Height, ours.Height)));
+            var colour = FillColors.Fill(tag.Verdict, tag.Red);
+            int Without(int shown, int c) => Math.Clamp((int)Math.Round((shown - c * fill / 255.0) * 255 / (255 - fill)), 0, 255);
+            for (var y = area.Top; y < area.Bottom; y++)
+                for (var x = area.Left; x < area.Right; x++)
+                {
+                    var i = y * image.Width + x;
+                    var over = ours.Pixels[y * ours.Width + x] >>> 24;
+                    if (over == 0) continue;
+                    var (r, g, b) = image.Rgb(x, y);
+                    pixels[i] = over == fill ? Color.FromArgb(Without(r, colour.R), Without(g, colour.G), Without(b, colour.B)).ToArgb() : 0;
+                }
+        }
+        return new PixelImage(image.Width, image.Height, pixels);
+    }
+
     private static void Fill(Graphics g, Color colour, Rectangle r)
     {
         using var brush = new SolidBrush(colour);
@@ -50,12 +82,12 @@ public static class OverlayRenderer
     }
 
     /// <summary>The word to show and its font size in pixels: as big as fits, shortened only if it would be too small to read.</summary>
-    public static (string Word, float Size) Label(Verdict verdict, float width, float scale)
+    public static (string Word, float Size) Label(string name, float width, float scale)
     {
         var (full, small) = (Math.Max(9, 13 * scale), Math.Max(7, 9 * scale));
-        var fits = Fit(verdict.ToString(), width, full);
-        if (fits >= small) return (verdict.ToString(), fits);
-        var brief = verdict switch { Verdict.Market => "Mkt", Verdict.Check => "Chk", Verdict.Disenchant => "Dis", _ => "Ven" };
+        var fits = Fit(name, width, full);
+        if (fits >= small) return (name, fits);
+        var brief = name switch { "Market" => "Mkt", "Check" => "Chk", "Craft" => "Cft", "Disenchant" => "Dis", "Vendor" => "Ven", "Stash" => "Tab", _ => name };
         return (brief, Fit(brief, width, full));
     }
 
@@ -72,7 +104,7 @@ public static class OverlayRenderer
     private static void DrawWord(Graphics g, DrawnTag tag, Rectangle area, int line, float scale)
     {
         var inside = Rectangle.Inflate(area, -line * 2, -line * 2);
-        var (word, size) = Label(tag.Verdict, inside.Width - 2, scale);
+        var (word, size) = Label(tag.Word, inside.Width - 2, scale);
         var strip = inside with { Height = Math.Min(inside.Height, (int)Math.Ceiling(size * 1.3f)) };
         Fill(g, Color.FromArgb(225, 0, 0, 0), strip);
         g.SmoothingMode = SmoothingMode.AntiAlias;

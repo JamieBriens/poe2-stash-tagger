@@ -16,6 +16,9 @@ public sealed class PixelImage(int width, int height, int[] pixels)
         return ((p >> 16) & 255, (p >> 8) & 255, p & 255);
     }
 
+    /// <summary>False where something of ours was drawn over it, so what the game shows there isn't known.</summary>
+    public bool Known(int x, int y) => Pixels[y * Width + x] >>> 24 != 0;
+
     public static PixelImage FromBitmap(Bitmap bitmap)
     {
         var data = bitmap.LockBits(new Rectangle(Point.Empty, bitmap.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);

@@ -4,6 +4,9 @@
   "tagKey": "XButton1",
   "clearKey": "F8",
   "toggleQuadKey": "F9",
+  // The key that opens the inventory in the game, which still gets it. Each press takes one picture, to label currency
+  // for your stash tabs. "" turns that off.
+  "inventoryKey": "I",
   // Alt is the game's pin-popups key and leaves the item popup stuck open, so it isn't used here.
   "copyChord": "Ctrl+C",
   // Keys that close the stash or change tab: the game still gets them, and the colours are cleared.

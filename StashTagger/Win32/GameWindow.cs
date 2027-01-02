@@ -9,6 +9,9 @@ internal sealed class GameWindow
 
     public Rectangle Client { get; private set; }
     public IntPtr Handle => _handle;
+    /// <summary>The game's own log file, if it is where it should be.</summary>
+    public string? Log { get; private set; }
+    private IntPtr _logOf;
     public bool Active => _handle != IntPtr.Zero;
 
     /// <summary>Cheap enough for the hook callback.</summary>
@@ -26,6 +29,9 @@ internal sealed class GameWindow
         Native.ClientToScreen(window, ref origin);
         Client = new Rectangle(origin, new Size(r.Right, r.Bottom));
         _handle = window;
+        if (_logOf == window) return;
+        _logOf = window;
+        Log = Native.ProgramOf(window) is { } program && Path.Combine(Path.GetDirectoryName(program)!, "logs", "Client.txt") is var log && File.Exists(log) ? log : null;
     }
 
     private static bool IsGame(IntPtr window)

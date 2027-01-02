@@ -9,6 +9,25 @@ public sealed class FilterStoreTests : IDisposable
     public void Dispose() => Directory.Delete(_folder, true);
 
     [Fact]
+    public void WhatToCraftOnGoesForEverySetAndIsKept()
+    {
+        var store = new FilterStore(_folder);
+        Assert.All(store.Sets, s => Assert.Equal(CraftLimit.Magic, s.CraftUpTo)); // without ever choosing
+        store.CraftOn(CraftLimit.Normal);
+        var mine = store.Duplicate(store.Active);
+        Assert.Equal(CraftLimit.Normal, mine.CraftUpTo);
+        Assert.DoesNotContain("craftUpTo", mine.ToJson(), StringComparison.OrdinalIgnoreCase); // not shared with the set
+        store = new FilterStore(_folder);
+        Assert.Equal(3, store.Sets.Count);
+        Assert.All(store.Sets, s => Assert.Equal(CraftLimit.Normal, s.CraftUpTo));
+        foreach (var broken in new[] { "", "7", "often" })
+        {
+            File.WriteAllText(Path.Combine(_folder, "craft.txt"), broken);
+            Assert.Equal(CraftLimit.Magic, new FilterStore(_folder).CraftUpTo);
+        }
+    }
+
+    [Fact]
     public void ACopyIsKeptAndStaysActive()
     {
         var store = new FilterStore(_folder);

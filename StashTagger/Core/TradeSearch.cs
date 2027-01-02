@@ -26,12 +26,22 @@ public sealed record Listing(double Amount, string Currency, string Name, IReadO
 }
 
 /// <summary>Problem is null when the site answered, even with nothing for sale.</summary>
-public sealed record TradeResult(IReadOnlyList<Listing> Listings, int Total, string? Id, string? Problem = null);
+public sealed record TradeResult(IReadOnlyList<Listing> Listings, int Total, string? Id, string? Problem = null)
+{
+    /// <summary>Found with fewer stats than asked for: the item is worth at least this.</summary>
+    public bool Plainer { get; init; }
+}
 
 public sealed class TradeAsk
 {
     public required string Query { get; init; }
     public required string League { get; init; }
+    /// <summary>Tried in turn while fewer than three are found.</summary>
+    public IReadOnlyList<string> Wider { get; init; } = [];
+    /// <summary>Tried last, when nothing at all is found.</summary>
+    public string? Plainer { get; init; }
+    public TradeResult? Before { get; init; }
+    public bool IsPlainer { get; init; }
     /// <summary>Lower goes first; equals go in the order they were asked.</summary>
     public int Turn { get; init; }
     public Func<bool> Wanted { get; init; } = () => true;
@@ -172,7 +182,7 @@ public sealed class TradeSearch(ITradeSite site, Func<DateTime> now, Func<TimeSp
                 if (Quick(next) is { } ready)
                 {
                     _queue.Remove(next);
-                    next.Done(ready);
+                    Settle(next, ready);
                     continue;
                 }
                 var wait = _search.Wait() is var a && _fetch.Wait() is var b && a > b ? a : b;
@@ -185,10 +195,31 @@ public sealed class TradeSearch(ITradeSite site, Func<DateTime> now, Func<TimeSp
                 _queue.Remove(next);
                 var result = await Run(next);
                 if (result.Problem == null) _known[Key(next)] = (now(), result);
-                if (next.Wanted()) next.Done(result);
+                if (next.Wanted()) Settle(next, result);
             }
         }
         finally { _running = false; }
+    }
+
+    /// <summary>Hands over what was found, or goes first in the queue again with the next search. That one waits for the limits like any other.</summary>
+    private void Settle(TradeAsk ask, TradeResult result)
+    {
+        if (result.Problem != null && ask.Before is { Listings.Count: > 0 } had) result = had;
+        else if (result.Problem == null)
+        {
+            string? next = result.Listings.Count < 3 && ask.Wider.Count > 0 ? ask.Wider[0] : result.Listings.Count == 0 ? ask.Plainer : null;
+            if (next != null)
+            {
+                var wider = ask.Wider.Count > 0;
+                _queue.AddFirst(new TradeAsk
+                {
+                    Query = next, League = ask.League, Turn = ask.Turn, Wanted = ask.Wanted, Waiting = ask.Waiting, Done = ask.Done, Before = result,
+                    Wider = wider ? [.. ask.Wider.Skip(1)] : [], Plainer = wider ? ask.Plainer : null, IsPlainer = !wider,
+                });
+                return;
+            }
+        }
+        ask.Done(result.Problem == null && ask.IsPlainer ? result with { Plainer = true } : result);
     }
 
     private static string Key(TradeAsk ask) => ask.League + "\n" + ask.Query;

@@ -41,7 +41,22 @@ public class AppTests
         public List<string> Log = [];
 
         public PixelImage? Screen;
-        public PixelImage? Capture() { Captures++; Log.Add("capture"); return Screen ?? TestData.Image("1.png"); }
+        public PixelImage? Capture() { Captures++; Log.Add("capture"); return DrawLabels && Shown != null ? WithLabels(Screen ?? TestData.Image("1.png"), Shown) : Screen ?? TestData.Image("1.png"); }
+        public bool DrawLabels; // as on a real screen
+
+        private static PixelImage WithLabels(PixelImage under, Scene scene)
+        {
+            using var drawn = OverlayRenderer.Render(scene);
+            var (ours, pixels) = (PixelImage.FromBitmap(drawn), (int[])under.Pixels.Clone());
+            for (var i = 0; i < pixels.Length; i++)
+            {
+                var (o, u) = (Color.FromArgb(ours.Pixels[i]), Color.FromArgb(pixels[i]));
+                int Mix(int over, int below) => (over * o.A + below * (255 - o.A)) / 255;
+                pixels[i] = Color.FromArgb(Mix(o.R, u.R), Mix(o.G, u.G), Mix(o.B, u.B)).ToArgb();
+            }
+            return new PixelImage(under.Width, under.Height, pixels);
+        }
+
         public string? ReadText() { Reads++; return Clipboard; }
         public void SendCopy() => Copies++;
         public void Remove() => Log.Add("remove");
@@ -53,7 +68,7 @@ public class AppTests
     private static (Controller, Fake) App(bool scanned = true)
     {
         var fake = new Fake();
-        var rules = TestData.Filters;
+        var rules = TestData.Plain;
         var app = new Controller(fake, fake, fake, fake, fake, () => new Size(2000, 1125), new Settings { ScanWithFirstItem = true }, () => rules);
         if (scanned) app.Handle(TriggerAction.Scan, default);
         fake.Captures = 0;
@@ -63,9 +78,25 @@ public class AppTests
 
     private static (Controller, Fake) Fresh(bool both, PixelImage? screen = null)
     {
-        var (fake, rules) = (new Fake { Screen = screen }, TestData.Filters);
+        var (fake, rules) = (new Fake { Screen = screen }, TestData.Plain);
         return (new Controller(fake, fake, fake, fake, fake, () => new Size(2000, 1125),
             new Settings { ScanWithFirstItem = both }, () => rules), fake);
+    }
+
+    [PictureFact]
+    public void AnEmptySlotIsNeverLabelledWithTheItemTheMouseReachedNext()
+    {
+        var (app, fake) = Fresh(true);
+        var scan = ScanAnalyzer.Scan(TestData.Image("1.png")).Single(s => s.Grid.Kind == GridKind.Stash);
+        var empty = (from c in Enumerable.Range(0, 12) from r in Enumerable.Range(0, 12) where scan.Cells[c, r] == CellClass.Empty select new Point(c, r)).First();
+        fake.Clipboard = TestData.Text("fixtureA.txt").Replace("Body Armours", "Rings");
+        for (var press = 0; press < 3; press++) // the first press on a tab, and later ones
+        {
+            app.Handle(TriggerAction.Tag, CellCentre(empty.X, empty.Y));
+            app.ClipboardChanged();
+            Assert.Empty(app.Tags);
+            Assert.Contains("empty", app.Status);
+        }
     }
 
     [PictureFact]
@@ -80,7 +111,7 @@ public class AppTests
 
         app.Handle(TriggerAction.Tag, CellCentre(0, 7));
         app.ClipboardChanged();
-        Assert.Equal((1, 2, 2), (fake.Captures, fake.Copies, fake.Reads)); // later presses never read the screen
+        Assert.Equal((2, 2, 2), (fake.Captures, fake.Copies, fake.Reads)); // one picture and one copy for each press
     }
 
     private static string Text(string itemClass, string name) =>
@@ -117,7 +148,7 @@ public class AppTests
         app.Handle(TriggerAction.Tag, CellCentre(3, 1));
         app.ClipboardChanged();
         Assert.Empty(app.Tags);
-        Assert.Contains("click it again", app.Status);
+        Assert.Contains("press again", app.Status);
     }
 
     [Fact]
@@ -135,7 +166,7 @@ public class AppTests
     public void ChangedFiltersRelabelWithoutReadingAgain()
     {
         var fake = new Fake { Clipboard = TestData.Text("fixtureA.txt") };
-        var set = TestData.Filters;
+        var set = TestData.Plain;
         var app = new Controller(fake, fake, fake, fake, fake, () => new Size(2000, 1125), new Settings { ScanWithFirstItem = true }, () => set);
         app.Handle(TriggerAction.Tag, CellCentre(3, 1));
         app.ClipboardChanged();
@@ -158,21 +189,35 @@ public class AppTests
     }
 
     [PictureFact]
-    public void AFirstClickOnTheGroundOnlyScans()
+    public void AFirstClickOnTheGroundTriesForAnItemAndKeepsTheScan()
     {
         var (app, fake) = Fresh(true);
         app.Handle(TriggerAction.Tag, new Point(1000, 500));
-        Assert.Equal((1, 0, false), (fake.Captures, fake.Copies, app.Pending));
+        // It could be an item in some other window. If not, the game copies nothing and the scan stands.
+        Assert.Equal((1, 1, true), (fake.Captures, fake.Copies, app.Pending));
+        fake.Elapsed!();
+        Assert.Equal((0, false, 0), (app.Tags.Count, app.Pending, fake.Reads));
+        Assert.StartsWith("Scanned", app.Status);
     }
 
     [Fact]
-    public void WithNoGridOnScreenNothingIsColoured()
+    public void WithNoGridOnScreenTheLabelGoesWhereTheMouseIs()
     {
         var (app, fake) = Fresh(true, PixelImage.FromBitmap(new Bitmap(2000, 1125)));
         fake.Clipboard = TestData.Text("fixtureA.txt");
         app.Handle(TriggerAction.Tag, CellCentre(2, 0));
         app.ClipboardChanged();
-        Assert.Equal((0, false, 0), (app.Tags.Count, app.Pending, fake.Reads));
+        Assert.Equal((1, false, 1), (app.Tags.Count, app.Pending, fake.Reads));
+        var area = fake.Shown!.Tags.Single().Area;
+        Assert.True(area.Contains(CellCentre(2, 0)));
+        Assert.Equal("Skip", fake.Shown.Tags[0].Word); // junk somebody else is offering
+        app.Handle(TriggerAction.Tag, CellCentre(8, 8)); // the one beside it keeps its label
+        app.ClipboardChanged();
+        Assert.Equal(2, app.Tags.Count);
+        app.Clicked(CellCentre(2, 0)); // bought
+        Assert.Single(app.Tags);
+        app.Clicked(new Point(1000, 900)); // rerolled, maybe
+        Assert.Empty(app.Tags);
     }
 
     [PictureTheory]
@@ -208,7 +253,7 @@ public class AppTests
     {
         var (app, fake) = App();
         Tag? made = null;
-        app.Labelled += tag => made = tag;
+        app.Labelled += (tag, _) => made = tag;
         fake.Clipboard = TestData.Text("fixtureA.txt");
         app.Handle(TriggerAction.Tag, CellCentre(2, 0));
         app.ClipboardChanged();
@@ -241,7 +286,7 @@ public class AppTests
         var site = new Site(json => new SiteReply(200, json != null ? $$"""{"id":"x","result":["{{id}}"],"total":1}"""
             : "{\"result\":[{\"listing\":{\"price\":{" + price + "}},\"item\":{\"name\":\"n\"}}]}", _ => null));
         var (app, fake) = App();
-        LabelPrices.Start(app, new TradeSearch(site, () => DateTime.UtcNow, Task.Delay), () => TestData.Filters, options);
+        LabelPrices.Start(app, new TradeSearch(site, () => DateTime.UtcNow, Task.Delay), () => TestData.Plain, options);
         return (app, fake, site);
     }
 
@@ -255,10 +300,56 @@ public class AppTests
         var (app, fake, site) = Priced(price, TradeOptions.Load(file));
         File.Delete(file);
         fake.Clipboard = TestData.Text("fixtureA.txt"); // the filters say Disenchant
-        app.Handle(TriggerAction.Tag, CellCentre(2, 0));
+        app.Handle(TriggerAction.TagAndPrice, CellCentre(2, 0));
         app.ClipboardChanged();
         var tag = Assert.Single(fake.Shown!.Tags);
-        Assert.Equal((shown, verdict, 2), (tag.Price, tag.Verdict, site.Sent));
+        Assert.Equal((shown, verdict, 4), (tag.Price, tag.Verdict, site.Sent)); // one listed lately is too few: searched twice
+    }
+
+    [PictureFact]
+    public void OnlyAnAltPressSearchesAndItsPriceStays()
+    {
+        var file = Path.GetTempFileName();
+        File.WriteAllText(file, """{ "league": "L", "pricedLabels": "all" }"""); // saved by 1.0
+        var (app, fake, site) = Priced("\"amount\":3,\"currency\":\"divine\"", TradeOptions.Load(file));
+        File.Delete(file);
+        fake.Clipboard = TestData.Text("fixtureA.txt");
+        fake.DrawLabels = true;
+        void Press(TriggerAction action)
+        {
+            app.Handle(action, CellCentre(2, 0));
+            app.ClipboardChanged();
+        }
+        Press(TriggerAction.Tag);
+        var tag = Assert.Single(app.Tags);
+        Assert.Equal(("", Verdict.Disenchant, 0), (tag.Price, tag.Verdict, site.Sent));
+        Press(TriggerAction.TagAndPrice);
+        tag = Assert.Single(app.Tags);
+        Assert.Equal(("3 div", Verdict.Market, 4), (tag.Price, tag.Verdict, site.Sent));
+        Press(TriggerAction.Tag); // the same item again: nothing is lost and nothing is searched
+        tag = Assert.Single(app.Tags);
+        Assert.Equal(("3 div", Verdict.Market, 4), (tag.Price, tag.Verdict, site.Sent));
+        fake.Clipboard = TestData.Text("fixtureA.txt").Replace("+40(36-40)%", "+39(36-40)%"); // another one is put there
+        app.Clicked(CellCentre(2, 0));
+        Press(TriggerAction.Tag);
+        Assert.Equal(("", Verdict.Disenchant), (Assert.Single(app.Tags).Price, app.Tags[0].Verdict));
+    }
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, true, false, false)] // to the stash
+    [InlineData(true, false, false, false)]
+    public void BothWaysIntoTheGamesMarketHideTheLabels(bool shift, bool ctrl, bool alt, bool market) =>
+        Assert.Equal(market, TriggerState.OpensMarket(shift, ctrl, alt));
+
+    [Fact]
+    public void AltShiftAndCtrlEachChangeWhatTheButtonDoes()
+    {
+        TriggerAction? Down(bool shift, bool ctrl, bool alt) =>
+            new TriggerState(new Dictionary<int, TriggerAction> { [5] = TriggerAction.Tag, [6] = TriggerAction.Clear }).Down(5, false, true, shift, ctrl, alt).Action;
+        Assert.Equal((TriggerAction.Tag, TriggerAction.TagAndPrice, TriggerAction.LookUp, TriggerAction.OpenFilters),
+            (Down(false, false, false), Down(false, false, true), Down(false, true, true), Down(true, true, true)));
     }
 
     [PictureFact]
@@ -269,7 +360,7 @@ public class AppTests
         var site = new Site(json => new SiteReply(200, json != null ? "{\"id\":\"x\",\"result\":[\"" + string.Join("\",\"", ids) + "\"]}"
             : "{\"result\":[" + One("regal") + string.Concat(Enumerable.Repeat("," + One("exalted"), 9)) + "]}", _ => null));
         var (app, fake) = App();
-        LabelPrices.Start(app, new TradeSearch(site, () => DateTime.UtcNow, Task.Delay), () => TestData.Filters, new TradeOptions { MarketFrom = 1, MarketCurrency = "exalted" });
+        LabelPrices.Start(app, new TradeSearch(site, () => DateTime.UtcNow, Task.Delay), () => TestData.Plain, new TradeOptions { AutoPrices = "all", MarketFrom = 1, MarketCurrency = "exalted" });
         fake.Clipboard = TestData.Text("fixtureA.txt");
         app.Handle(TriggerAction.Tag, CellCentre(2, 0));
         app.ClipboardChanged();
@@ -370,7 +461,7 @@ public class AppTests
     {
         var (app, fake, site) = Priced("", new TradeOptions());
         fake.Clipboard = "Item Class: Body Armours\nRarity: Rare\nDeath Mantle\n--------\nItem Level: 75\n--------\nUnidentified\n";
-        app.Handle(TriggerAction.Tag, CellCentre(2, 0));
+        app.Handle(TriggerAction.TagAndPrice, CellCentre(2, 0));
         app.ClipboardChanged();
         Assert.Equal(("unid", 0), (Assert.Single(fake.Shown!.Tags).Price, site.Sent));
     }
@@ -433,7 +524,7 @@ public class AppTests
         app.Handle(TriggerAction.Tag, CellCentre(2, 0));
         app.Handle(TriggerAction.Tag, CellCentre(4, 0)); // dropped while pending
         app.Handle(TriggerAction.Scan, default);
-        Assert.Equal((0, 0, 1), (fake.Captures, fake.Reads, fake.Copies));
+        Assert.Equal((1, 0, 1), (fake.Captures, fake.Reads, fake.Copies));
 
         fake.Clipboard = TestData.Text("fixtureA.txt");
         app.ClipboardChanged();
@@ -467,11 +558,12 @@ public class AppTests
     }
 
     [PictureFact]
-    public void OutsideTheGridsNothingIsCopiedAndClearClears()
+    public void OutsideTheGridsNothingIsLabelledAndClearClears()
     {
         var (app, fake) = App();
         app.Handle(TriggerAction.Tag, new Point(1000, 500));
-        Assert.Equal((0, false), (fake.Copies, app.Pending));
+        fake.Elapsed!();
+        Assert.Equal((0, 0), (fake.Reads, app.Tags.Count));
         app.Handle(TriggerAction.Tag, CellCentre(2, 0));
         fake.Clipboard = TestData.Text("fixtureA.txt");
         app.ClipboardChanged();
@@ -482,14 +574,15 @@ public class AppTests
     [PictureTheory]
     [InlineData(1000, 500, 1)] // between the panels: scan
     [InlineData(690, 500, 0)]  // just past the stash edge: ignored
-    public void TagButtonAwayFromItemsScansWithOneReadAndNoCopy(int x, int y, int captures)
+    public void TagButtonAwayFromItemsScansAndReadsNoItem(int x, int y, int captures)
     {
         var (app, fake) = App();
         fake.Clipboard = TestData.Text("fixtureA.txt");
         app.Handle(TriggerAction.Tag, CellCentre(2, 0));
         app.ClipboardChanged();
         app.Handle(TriggerAction.Tag, new Point(x, y));
-        Assert.Equal((captures, 1, 1), (fake.Captures, fake.Reads, fake.Copies));
+        fake.Elapsed?.Invoke();
+        Assert.Equal((1 + captures, 1, 1 + captures), (fake.Captures, fake.Reads, fake.Copies));
         Assert.Equal(1 - captures, app.Tags.Count);
     }
 

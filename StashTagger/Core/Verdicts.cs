@@ -1,6 +1,7 @@
 namespace StashTagger.Core;
 
-public enum Verdict { Market, Check, Disenchant, Vendor }
+/// <summary>Craft: a base or a start worth putting currency into. Stash: currency with a tab of its own; no filter gives that one.</summary>
+public enum Verdict { Market, Check, Craft, Disenchant, Vendor, Stash }
 
 /// <summary>Overlay colours, taken from the measured slot backgrounds.</summary>
 public static class FillColors
@@ -13,6 +14,8 @@ public static class FillColors
     {
         Verdict.Market => Color.FromArgb(70, 205, 80),
         Verdict.Check => Color.FromArgb(235, 195, 40),
+        Verdict.Craft => Color.FromArgb(255, 130, 50),
+        Verdict.Stash => Color.FromArgb(60, 190, 225),
         Verdict.Disenchant => Color.FromArgb(175, 80, 215),
         _ => Color.FromArgb(210, 210, 210),
     };

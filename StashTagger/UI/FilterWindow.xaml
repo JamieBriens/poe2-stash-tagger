@@ -41,6 +41,10 @@
             <TextBlock Text="Anything else gets" Foreground="{StaticResource Soft}" Margin="0,0,10,0"/>
             <ComboBox x:Name="OtherwiseBox"/>
           </DockPanel>
+          <DockPanel Margin="2,8,0,0" ToolTip="Rarer items never get a Craft label, whatever the filters say. For every filter set.">
+            <TextBlock Text="Craft on" Foreground="{StaticResource Soft}" Margin="0,0,10,0"/>
+            <ComboBox x:Name="CraftBox"/>
+          </DockPanel>
         </StackPanel>
         <ListBox x:Name="FilterList"/>
       </DockPanel>

@@ -43,9 +43,9 @@ public class RendererTests
     public void WordsFitTheNarrowestSlot(int height, double pitch)
     {
         var scale = height / 1125f;
-        foreach (var verdict in Enum.GetValues<Verdict>())
+        foreach (var verdict in FilterEngine.Order)
         {
-            var (word, size) = OverlayRenderer.Label(verdict, (float)pitch - 10 * scale, scale);
+            var (word, size) = OverlayRenderer.Label(verdict.ToString(), (float)pitch - 10 * scale, scale);
             Assert.Equal(verdict.ToString()[0], word[0]);
             Assert.True(size >= 7, $"{word} {size}");
         }

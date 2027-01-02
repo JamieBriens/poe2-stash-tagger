@@ -40,6 +40,67 @@ public class TradeSearchTests
            "item":{"name":"Eagle Road","typeLine":"Shoes","implicitMods":["5% [Fire|Fire Resistance]"],"explicitMods":[{"description":"+28 to [Dexterity]"}]}}]}
         """);
 
+    /// <summary>How many each search finds, in order, and what comes of it.</summary>
+    [Theory]
+    [InlineData(new[] { 5 }, 1, 5, false)]
+    [InlineData(new[] { 2, 7 }, 2, 7, false)]    // too few lately: from any time
+    [InlineData(new[] { 0, 1 }, 2, 1, false)]    // something after all
+    [InlineData(new[] { 0, 0, 6 }, 3, 6, true)]  // one of a kind: plainer ones
+    [InlineData(new[] { 0, 0, 0 }, 3, 0, true)]
+    [InlineData(new[] { 2, -1 }, 2, 2, false)]   // refused halfway: what there was
+    public void SearchesWiderOnlyWhenTooLittleIsFound(int[] found, int searches, int listings, bool plainer)
+    {
+        var world = new World();
+        var asked = new List<string>();
+        var left = 0;
+        world.Answer = url =>
+        {
+            if (!url.Contains("/search/"))
+                return Reply(200, "{\"result\":[" + string.Join(",", Enumerable.Repeat("""{"listing":{"price":{"amount":1,"currency":"exalted"}},"item":{"name":"x"}}""", left)) + "]}");
+            asked.Add(world.Sent[^1].Json!);
+            left = found[asked.Count - 1];
+            return left < 0 ? Reply(403, "") : Reply(200, $$"""{"id":"x","result":[{{string.Join(",", Enumerable.Range(0, left).Select(i => $"\"{i:x64}\""))}}],"total":{{left}}}""");
+        };
+        var results = new List<TradeResult>();
+        void Ask() => world.Search.Ask(new TradeAsk { Query = "lately", Wider = ["any"], Plainer = "plain", League = "L", Done = results.Add });
+        Ask();
+        Assert.Equal(["lately", "any", "plain"], asked.Concat(new[] { "lately", "any", "plain" }.Skip(asked.Count)));
+        var result = Assert.Single(results);
+        Assert.Equal((searches, listings, plainer), (asked.Count, result.Listings.Count, result.Plainer));
+        if (found[^1] < 0) return;
+        Ask(); // remembered, all of it
+        Assert.Equal((searches, listings, plainer), (asked.Count, results[1].Listings.Count, results[1].Plainer));
+    }
+
+    [Fact]
+    public void EveryModIsSearchedForAmongTheLatestListingsFirst()
+    {
+        // The helmet that was labelled 1 alch, as its life was left out; the ranges are those the game filled in.
+        var helmet = ItemParser.Parse("Item Class: Helmets\nRarity: Rare\nTest Veil\nDesert Cap\n--------\nEvasion Rating: 435 (augmented)\n--------\nItem Level: 80\n--------\n"
+            + "40% increased Evasion Rating\n+45 to maximum Life\n18% increased Rarity of Items found\n+31 to Dexterity\n+34% to Fire Resistance\n")!;
+        var options = TradeOptions.Fresh();
+        var stats = Trade.Stats(helmet, TestData.Filters, options);
+        Assert.Equal([(14, 22), (24, 38), (27, 41), (32, 48), (36, 54)], stats.Where(s => s.Picked).Select(s => (s.Min!.Value, s.Max!.Value)).Order());
+        var (first, wider, plainer) = Trade.Queries(helmet, stats, options);
+        Assert.Contains("\"indexed\":{\"option\":\"3days\"}", first);
+        Assert.DoesNotContain("3days", Assert.Single(wider));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(first, "stat_3299347043").Count); // life
+        int Mods(string query) => System.Text.RegularExpressions.Regex.Matches(query, "\"min\":(14|24|27|32|36)\\b").Count;
+        Assert.True(Mods(plainer!) < Mods(first));
+        options.RecentFirst = false;
+        Assert.Equal((wider[0], 0), (Trade.Queries(helmet, stats, options).First, Trade.Queries(helmet, stats, options).Wider.Count));
+    }
+
+    [Fact]
+    public void PlainerListingsCanOnlyMakeAnItemWorthMore()
+    {
+        Listing L(double amount, string coin) => new(amount, coin, "x", [], null);
+        var options = TradeOptions.Fresh();
+        Listing[] cheap = [L(0.2, "exalted"), L(0.2, "exalted"), L(0.5, "exalted")], dear = [L(3, "divine")];
+        Assert.Equal((Worth.Little, null), (options.Judge(cheap), options.Judge(cheap, atLeast: true)));
+        Assert.Equal(Worth.Market, options.Judge(dear, atLeast: true));
+    }
+
     [Fact]
     public void ReadsTheListings()
     {
@@ -184,7 +245,7 @@ public class TradeSearchTests
     [InlineData("off", false, false, false)]
     public void OnlyTheChosenLabelsArePriced(string prices, bool market, bool check, bool vendor)
     {
-        var o = new TradeOptions { PricedLabels = prices };
+        var o = new TradeOptions { AutoPrices = prices };
         Assert.Equal((market, check, vendor), (o.Wants(Verdict.Market), o.Wants(Verdict.Check), o.Wants(Verdict.Vendor)));
     }
 

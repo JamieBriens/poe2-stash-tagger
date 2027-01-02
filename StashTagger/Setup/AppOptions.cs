@@ -7,6 +7,16 @@ namespace StashTagger.Setup;
 public sealed class AppOptions
 {
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Label currency in the inventory that has a stash tab of its own.</summary>
+    public bool StashLabels { get; set; } = true;
+    /// <summary>Also after a click in a town or hideout, as that is how the stash is opened.</summary>
+    public bool StashLabelsOnClick { get; set; } = true;
+    /// <summary>The list of keys beside the mouse.</summary>
+    public bool KeyHints { get; set; } = true;
+    /// <summary>The kinds there is no tab for.</summary>
+    public List<string> NoTabFor { get; set; } = [];
+
+    public bool HasTab(string kind) => StashLabels && NoTabFor?.Contains(kind) != true;
 
     /// <summary>The user's own files. Installing and updating never touch this folder.</summary>
     public static string DataFolder => Path.GetDirectoryName(FilterStore.DefaultFolder)!;

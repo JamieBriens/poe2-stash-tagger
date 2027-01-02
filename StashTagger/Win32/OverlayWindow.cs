@@ -63,7 +63,7 @@ internal sealed class OverlayWindow : Form, IOverlayView
         _shownAt = _game.Client;
         Bounds = _shownAt;
         using var bitmap = OverlayRenderer.Render(_scene);
-        Push(bitmap, _shownAt.Location); // before showing, or the previous picture would flash up first
+        Push(Handle, bitmap, _shownAt.Location); // before showing, or the previous picture would flash up first
         if (!Visible) base.Show();
     }
 
@@ -72,7 +72,8 @@ internal sealed class OverlayWindow : Form, IOverlayView
         if (Visible) Hide();
     }
 
-    private void Push(Bitmap bitmap, Point position)
+    /// <summary>Puts a picture on a layered window and moves it there.</summary>
+    internal static void Push(IntPtr window, Bitmap bitmap, Point position)
     {
         var screen = Native.GetDC(IntPtr.Zero);
         var memory = Native.CreateCompatibleDC(screen);
@@ -83,7 +84,7 @@ internal sealed class OverlayWindow : Form, IOverlayView
             var size = bitmap.Size;
             var source = Point.Empty;
             var blend = new Native.Blend { SourceAlpha = 255, Format = 1 /* AC_SRC_ALPHA */ };
-            Native.UpdateLayeredWindow(Handle, screen, ref position, ref size, memory, ref source, 0, ref blend, 2 /* ULW_ALPHA */);
+            Native.UpdateLayeredWindow(window, screen, ref position, ref size, memory, ref source, 0, ref blend, 2 /* ULW_ALPHA */);
         }
         finally
         {
