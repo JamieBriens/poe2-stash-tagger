@@ -10,10 +10,10 @@ namespace StashTagger.Win32;
 /// </summary>
 internal sealed class InputHook : IDisposable
 {
-    private readonly TriggerState _state;
+    private volatile TriggerState _state;
     private readonly Func<bool> _gameForeground;
     private readonly Action<TriggerAction, Point> _post;
-    private readonly IReadOnlySet<int> _closeKeys;
+    private volatile IReadOnlySet<int> _closeKeys;
     private readonly Action<Keys> _closing;
     private readonly Action<Point, bool> _clicked;
     private readonly Action _leaving; // some key or button went to the game; which one isn't passed on
@@ -35,6 +35,9 @@ internal sealed class InputHook : IDisposable
         _ready.Wait();
         if (_failure != null) throw _failure;
     }
+
+    /// <summary>Other keys from now on.</summary>
+    public void Use(TriggerState state, IReadOnlySet<int> closeKeys) => (_state, _closeKeys) = (state, closeKeys);
 
     private void Run()
     {
@@ -66,7 +69,12 @@ internal sealed class InputHook : IDisposable
         }
     }
 
+    private long _altSeen = long.MinValue / 2;
+
     private static bool Held(Keys key) => (Native.GetAsyncKeyState((int)key) & 0x8000) != 0;
+
+    /// <summary>Is the user's finger on Alt? A copy lets go of it for Windows and the game, but the next press may still be meant with it.</summary>
+    private bool Alt => Held(Keys.Menu) || Environment.TickCount64 - _altSeen < 5000;
 
     private IntPtr Keyboard(int code, IntPtr wParam, IntPtr lParam)
     {
@@ -75,9 +83,11 @@ internal sealed class InputHook : IDisposable
             var data = Marshal.PtrToStructure<Native.KbdHook>(lParam);
             var injected = (data.Flags & Native.LLKHF_INJECTED) != 0;
             var message = (int)wParam;
+            if (!injected && (Keys)data.VkCode is Keys.LMenu or Keys.RMenu or Keys.Menu) // held down, it keeps repeating
+                _altSeen = message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN ? Environment.TickCount64 : long.MinValue / 2;
             if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN)
             {
-                var (swallow, action) = _state.Down((int)data.VkCode, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey), Held(Keys.Menu));
+                var (swallow, action) = _state.Down((int)data.VkCode, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey), Alt);
                 if (action is { } a)
                 {
                     Native.GetCursorPos(out var at);
@@ -102,7 +112,7 @@ internal sealed class InputHook : IDisposable
     {
         var message = (int)wParam;
         if (code >= 0 && message == Native.WM_LBUTTONDOWN && _gameForeground())
-            _clicked(Marshal.PtrToStructure<Native.MouseHook>(lParam).Pt, TriggerState.OpensMarket(Held(Keys.ShiftKey), Held(Keys.ControlKey), Held(Keys.Menu))); // never swallowed
+            _clicked(Marshal.PtrToStructure<Native.MouseHook>(lParam).Pt, TriggerState.OpensMarket(Held(Keys.ShiftKey), Held(Keys.ControlKey), Alt)); // never swallowed
         if (code >= 0 && message == Native.WM_RBUTTONDOWN && _gameForeground()) _leaving();
         if (code >= 0 && message is Native.WM_XBUTTONDOWN or Native.WM_XBUTTONUP or Native.WM_MBUTTONDOWN or Native.WM_MBUTTONUP)
         {
@@ -112,7 +122,7 @@ internal sealed class InputHook : IDisposable
                 : (data.MouseData >> 16) == 1 ? (int)Keys.XButton1 : (int)Keys.XButton2;
             if (message is Native.WM_XBUTTONDOWN or Native.WM_MBUTTONDOWN)
             {
-                var (swallow, action) = _state.Down(button, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey), Held(Keys.Menu));
+                var (swallow, action) = _state.Down(button, injected, _gameForeground(), Held(Keys.ShiftKey), Held(Keys.ControlKey), Alt);
                 if (action is { } a) _post(a, data.Pt);
                 if (swallow) return 1;
                 if (!injected && _gameForeground()) _leaving();

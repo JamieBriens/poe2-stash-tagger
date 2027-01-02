@@ -19,7 +19,7 @@ the game's memory or changes its files.
 
 Worth knowing: in towns and hideouts a left click that may have opened the stash is followed by one picture of the game window, to
 label currency, and to know it is in a town StashTagger reads the area names in the game's log file. Both can be turned off in the
-tray menu. With `scanWithFirstItem` on (it is off at first) a press takes a picture **and** copies the item; whether that is
+settings. With **Label with the first press** on (it is off at first) a press takes a picture **and** copies the item; whether that is
 still one read per press isn't clear.
 
 What isn't clearly allowed: prices come from the trade site's own search, which isn't in their developer documentation.
@@ -33,14 +33,14 @@ downloaded file can be deleted afterwards. Remove it from Windows' list of apps 
 The file isn't signed, so Windows may warn that it doesn't know the publisher. **More info**, **Run anyway** continues.
 
 A card shows for a few seconds when StashTagger starts, and when the game first comes to the front. It sits in the tray:
-filters, keys and settings, updates, exit. Play in windowed or windowed fullscreen. If the game runs as administrator,
+filters, settings, updates, exit. Play in windowed or windowed fullscreen. If the game runs as administrator,
 StashTagger must too.
 
 **Updates:** it asks GitHub for the latest version when it starts, and downloads only if you choose Update. The download must match
-the fingerprint GitHub lists for the release. Turn the check off in the tray menu.
+the fingerprint GitHub lists for the release. Turn the check off in the settings or the tray menu.
 
-**Test versions** come out before a release and may have faults. To get them, choose **Test versions** at the top of the filter window
-(Shift + side button), or **Get test versions too** in the tray menu. Choosing **Release versions** again offers the way back.
+**Test versions** come out before a release and may have faults. To get them, choose **Test versions** under **Updates** in the settings
+(Shift + side button, **General**), or **Get test versions too** in the tray menu. Choosing **Release versions** again offers the way back.
 
 To use it without installing, rename the file to `StashTagger.exe` and run it.
 
@@ -54,16 +54,23 @@ One market search by itself, from an item's copied text (uses the network):
 
 Once a stash or the inventory has been read, a small list of the keys you can use follows the mouse over its items, on the
 left, as the game's own does on the right. It goes by the mouse's position and the slots already found, and reads nothing.
-Turn it off in the tray menu: **Show keys beside the mouse**.
+Turn it off in the settings: **Keys beside the mouse**.
 
-## Keys (tray, Keys and settings..., then restart)
+## Settings
+
+Hold **Shift** and press the **side button**, then choose **General** (or tray, **Settings...**). Everything there works straight away.
+To change a key, click it and press the new one, which can be a mouse button; Esc keeps the old one. A key can only do one thing,
+and the game doesn't get the ones StashTagger uses, except the inventory key. The rest, such as nudging the grids, is in
+`settings.json`, which that page opens; restart StashTagger after editing it.
+
+## Keys
 
 | key | does |
 | --- | --- |
 | Mouse side button 1 | On an item: tag it (hover it first). Well away from the items: scan (takes a picture and finds the grids). |
 | Alt + side button 1 | The same, and look its price up. |
 | Ctrl + side button 1 | Look the item up on the trade site and show the results in a window over the game. |
-| Shift + side button 1 | Open the filters. |
+| Shift + side button 1 | Open the filters and settings. |
 | F8 | Clear all tags |
 | F9 | Stash grid: auto, normal, quad (scan again afterwards) |
 
@@ -95,7 +102,7 @@ off, the first press only takes the picture.
 
 Clicking an item drops its label, and clicking anywhere else in the window drops them all, as that can be a reroll.
 
-Waystones, tablets and logbooks with affixes get **Check**. Omens, runes and other currency get no price.
+Waystones, tablets and logbooks with affixes get **Check**. Gems, omens, runes and other currency get their exchange value, see below.
 
 ## Currency for stash tabs
 
@@ -108,12 +115,12 @@ Opening the stash opens the inventory too. In towns and hideouts, a left click t
 (`logs\Client.txt`) and uses nothing else from it. Turn this off in the tray menu, under **Label currency for stash tabs**:
 **Also when a click opens the stash (towns and hideouts)**.
 
-If your key isn't I, change `inventoryKey` in settings.json. The same key in the chat takes a picture too, which does nothing without an inventory.
+If your key isn't I, change it in the settings. The same key in the chat takes a picture too, which does nothing without an inventory.
 
 Stacks are known by the number in their corner, and gems by the white numeral at the bottom right. Press the **side button** on one to have it read: its icon is remembered with its
 kind, and it loses the label if you have no tab for that kind.
 
-Turn it off, or untick the kinds you have no tab for, in the tray menu under **Label currency for stash tabs**. The game
+Turn it off, or untick the kinds you have no tab for, in the settings or the tray menu. The game
 doesn't say which affinities you have set. Icons are kept in `%APPDATA%\StashTagger\icons.json`.
 
 ## What one press does
@@ -121,7 +128,7 @@ doesn't say which affinities you have set. Icons are kept in `%APPDATA%\StashTag
 - First press on a tab: one capture of the game window for the layout. Nothing else.
 - Scan (pressed off the items): one capture of the game window.
 - Tag: sends the copy chord (Ctrl+C) once, then reads the clipboard once when the game fills it.
-- `"scanWithFirstItem": true` in the settings saves a press: every press on an item takes one
+- **Label with the first press** in the settings (`scanWithFirstItem`) saves a press: every press on an item takes one
   capture **and** copies the item. The capture shows the green the game paints under the item, which is what puts the label in
   the right place. Grinding Gear Games' policy allows reading the screen or clipboard once per
   press; whether that means one of each is not clear, so it is off unless you turn it on.
@@ -129,7 +136,7 @@ doesn't say which affinities you have set. Icons are kept in `%APPDATA%\StashTag
 - Ctrl + side button: one copy and one clipboard read, then one market search (a second if that finds next to nothing). No screen read.
 - Holding a button does nothing more. No clicks, no mouse movement, no game memory. The only game file read is its
   log, for the area name (see Currency for stash tabs). The
-  only network use is the market search below, the values on expedition stones and the update check; all can be turned off. The tag replaces what was on your clipboard.
+  only network use is the market search below, the values on expedition stones and of the currency tab, and the update check; all can be turned off. The tag replaces what was on your clipboard.
 
 ## Expedition stones
 
@@ -142,7 +149,23 @@ mouse button, as walking off closes the panel, or after half a minute.
   most presses ask for nothing. Only the league's name and the kind of currency are sent. After a failure it waits five minutes.
 - "60 ex each" is the value of one: the number in front of that reward couldn't be read for certain.
 - "-" has no known value there, such as gear. "?" means poe.ninja couldn't be reached.
-- Turn it off in the tray menu: **Show what expedition stone rewards are worth**.
+- Turn it off in the settings: **Currency exchange values**.
+
+## Gems, runes and other currency
+
+Press the **side button** on a lineage gem, an uncut gem, a rune, an omen or any other currency, in the stash or a reward window, and it gets
+the label **Value** with what the currency exchange pays for the whole stack. In the inventory the **Stash** label gets the value.
+These come from the same poe.ninja lists, so they don't use up price checks. What the exchange doesn't trade, such as ordinary gems, gets no label.
+
+## What the currency tab is worth
+
+With the stash's currency tab open and the mouse over it but off the currency, press the **side button**. The total in exalted orbs shows under the
+stash, and in divines too when it is large. It goes away when you click or press a key, or after half a minute.
+
+- It takes one picture and copies nothing. Each place in that tab always holds the same currency, and the numbers are read from the picture.
+- The values are the ones from poe.ninja described above. They are what the currency exchange pays, so selling everything at once would bring in less.
+- Stacks that can't be read for certain or have no known value are left out, and it says how many. That goes for everything in the free slots at the bottom too.
+- Shards count for a tenth of their orb at most.
 
 ## Filters
 
@@ -176,7 +199,9 @@ Your sets are in `%APPDATA%\StashTagger\filters`, outside the program folder, so
 
 ## Market search
 
-Hold **Alt** with the **side button** to label an item and get the cheapest similar listing in its bottom left corner. A press without
+Hold **Alt** with the **side button** to label an item and get the cheapest similar listing in its bottom left corner. Alt is let go for
+the copy, as it pins the game's popups. If the game copies nothing for an item that already has a label, the price is for the item as it was
+read before. At the limit for searches, the line under the stash says when the next one goes out. A press without
 Alt never searches, and keeps a price already there. To price labels without Alt, set **Look prices up** in the market window's options;
 that uses up the site's limit quickly. "..." is searching, "wait" is
 holding back for the site's limit (it fills in by itself), A Check with two prices, such as

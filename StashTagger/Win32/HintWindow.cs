@@ -7,7 +7,7 @@ internal sealed class HintWindow : Form
 {
     private readonly GameWindow _game;
     private readonly Func<Point, HintKind?> _under;
-    private readonly string _tagKey, _clearKey;
+    private string _tagKey, _clearKey;
     private readonly System.Windows.Forms.Timer _move = new() { Interval = 15 };
     private Bitmap? _picture;
     private (HintKind Kind, float Scale)? _drawn;
@@ -36,6 +36,8 @@ internal sealed class HintWindow : Form
     }
 
     protected override bool ShowWithoutActivation => true;
+
+    public void UseKeys(string tagKey, string clearKey) => (_tagKey, _clearKey, _drawn) = (tagKey, clearKey, null);
 
     /// <summary>Only runs while it could have something to show.</summary>
     public void Run(bool on)

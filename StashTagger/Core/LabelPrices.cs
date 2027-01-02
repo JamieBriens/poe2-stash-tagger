@@ -3,9 +3,11 @@ namespace StashTagger.Core;
 /// <summary>Puts the cheapest listing like it in the corner of a label, when asked for or for every label of the kinds chosen in the options.</summary>
 public static class LabelPrices
 {
+    private static string For(TimeSpan time) => time.TotalSeconds < 90 ? $"{Math.Ceiling(time.TotalSeconds):0} s" : $"{Math.Ceiling(time.TotalMinutes):0} min";
+
     public static void Start(Controller controller, TradeSearch search, Func<FilterSet> filters, TradeOptions options) => controller.Labelled += (tag, asked) =>
     {
-        if (tag.Verdict == Verdict.Stash) return; // currency has its own exchange
+        if (tag.Verdict is Verdict.Stash or Verdict.Value) return; // those have an exchange of their own
         if (!asked && !options.Wants(tag.Verdict)) return;
         var item = tag.Item;
         var stats = Trade.Stats(item, filters(), options);
@@ -22,7 +24,11 @@ public static class LabelPrices
             League = options.League,
             Turn = asked || tag.Verdict is Verdict.Market or Verdict.Check ? 1 : 2,
             Wanted = () => controller.Shows(item),
-            Waiting = _ => { if (controller.PriceOf(item) is "..." or "") controller.SetPrice(item, "wait"); },
+            Waiting = time =>
+            {
+                if (controller.PriceOf(item) is "..." or "") controller.SetPrice(item, "wait");
+                if (asked && time > TimeSpan.FromSeconds(2)) controller.Tell(item, $"Price checks are at their limit: the next one goes out in {For(time)}");
+            },
             Done = result =>
             {
                 var worth = options.Judge(result.Listings, result.Plainer);

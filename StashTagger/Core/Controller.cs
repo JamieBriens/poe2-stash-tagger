@@ -40,7 +40,7 @@ public sealed record Tag(GridKind Grid, Rectangle Cells, Verdict Verdict, bool R
 public sealed class Controller(
     IScreenSource screen, IClipboardSource clipboard, ICopySender copy, IOverlayView overlay,
     IOneShot timeout, Func<Size> clientSize, Settings settings, Func<FilterSet> filters,
-    IOneShot? fade = null, IconMemory? icons = null, Func<string, bool>? hasTab = null, Func<Point>? mouse = null, Func<ITextReader?>? reader = null)
+    IOneShot? fade = null, IconMemory? icons = null, Func<string, bool>? hasTab = null, Func<Point>? mouse = null, Func<ITextReader?>? reader = null, Func<bool>? totals = null)
 {
     private const string PopupWarning = "A popup is covering some slots.";
 
@@ -61,6 +61,8 @@ public sealed class Controller(
     private (GridKind Grid, Point Cell)? _refused; // the item here didn't fit: what is remembered of it may be wrong
     private string _status = "";
     private IReadOnlyList<Reward> _rewards = [];
+    private string _total = "";
+    private IReadOnlyList<Stack>? _counted;
     private const int RewardsStayMs = 30000; // walking away closes the panel, and nothing tells us so
 
     public StashMode Mode { get; private set; } = StashMode.Auto;
@@ -70,6 +72,8 @@ public sealed class Controller(
     public bool Pending => _pending != null || _lookingUp;
     /// <summary>An item was read for a market search.</summary>
     public event Action<ParsedItem>? LookedUp;
+    /// <summary>A press read something the currency exchange may trade: a gem, a rune, an orb.</summary>
+    public event Action<ParsedItem>? Exchanged;
     /// <summary>An item was given a label by a press, and whether that press asked for its price too.</summary>
     public event Action<Tag, bool>? Labelled;
     public string Status => _status;
@@ -92,12 +96,57 @@ public sealed class Controller(
         Redraw(false);
     }
 
+    /// <summary>What the exchange pays for an item just read, if its label is still there. Without a value, a label that was only for that goes.</summary>
+    public void SetValue(ParsedItem item, string? shown, string status)
+    {
+        var at = _tags.FindIndex(t => ReferenceEquals(t.Item, item));
+        if (at < 0) return;
+        if (shown == null && _tags[at].Verdict == Verdict.Value) _tags.RemoveAt(at);
+        else _tags[at] = _tags[at] with { Price = shown ?? "" };
+        Say(status);
+    }
+
+    private bool HasExchange(ParsedItem item) => totals?.Invoke() == true && Exchanged != null && StashTabs.KindOf(item) is not (null or StashTabs.Keep);
+
     /// <summary>Puts values on the rewards, if it is still those that show.</summary>
     public void SetRewards(IReadOnlyList<Reward> found, IReadOnlyList<Reward> valued)
     {
         if (_rewards.Count == 0 || !_rewards.Select(r => (r.Name, r.At)).SequenceEqual(found.Select(r => (r.Name, r.At)))) return;
         _rewards = valued;
         Redraw(false);
+    }
+
+    /// <summary>What the currency tab is worth, while it shows.</summary>
+    public string Total => _total;
+    /// <summary>Values from poe.ninja show, which any key or click clears.</summary>
+    public bool ShowsValues => _rewards.Count > 0 || _total.Length > 0;
+    /// <summary>A press found the currency tab. Nothing is copied: the numbers were read from the picture.</summary>
+    public event Action<IReadOnlyList<Stack>>? TabCounted;
+
+    /// <summary>Puts the total under the tab, if it still shows.</summary>
+    public void SetTotal(IReadOnlyList<Stack> counted, string total)
+    {
+        if (!ReferenceEquals(_counted, counted)) return;
+        _total = total;
+        Redraw(false);
+    }
+
+    /// <summary>A press on the currency tab is for all of it. On an item its popup hides others, so then it only says so.</summary>
+    private bool FindTotal(PixelImage image, Point? cursor)
+    {
+        var size = new Size(image.Width, image.Height);
+        if (totals?.Invoke() != true || cursor is not { } p || !CurrencyTab.IsOver(p, size) || CurrencyTab.Read(image) is not { } stacks) return false;
+        (_size, _noGrid) = (size, false);
+        if (stacks.Any(s => s.At.Contains(p)))
+        {
+            Say("Move the mouse off the currency and press again for the tab's total");
+            return true;
+        }
+        (_counted, _total, _status) = (stacks, "Currency tab: ...", "");
+        timeout.Start(RewardsStayMs, DropRewards);
+        Redraw();
+        TabCounted?.Invoke(stacks);
+        return true;
     }
 
     private bool FindRewards(PixelImage image)
@@ -116,8 +165,8 @@ public sealed class Controller(
 
     private void DropRewards()
     {
-        if (_rewards.Count == 0) return;
-        _rewards = [];
+        if (!ShowsValues) return;
+        (_rewards, _total, _counted) = ([], "", null);
         Redraw(false);
     }
 
@@ -135,7 +184,7 @@ public sealed class Controller(
             return s.Cells[cell.X, cell.Y] == CellClass.Empty && !_stale ? null : HintKind.Item;
         }
         return null;
-        static HintKind Kind(Tag t) => t.Verdict == Verdict.Stash ? HintKind.Stash : HintKind.Labelled;
+        static HintKind Kind(Tag t) => t.Verdict is Verdict.Stash or Verdict.Value ? HintKind.Stash : HintKind.Labelled;
     }
 
     /// <summary>The last item read, for trying filters on.</summary>
@@ -304,6 +353,14 @@ public sealed class Controller(
         Apply(pending.Grid, pending.Cell, pending.At, ItemParser.Parse(clipboard.ReadText()));
     }
 
+    private const string NothingCopied = "The game didn't copy that item: press again";
+
+    /// <summary>A line about an item whose label still shows.</summary>
+    public void Tell(ParsedItem item, string text)
+    {
+        if (Shows(item)) Say(text);
+    }
+
     private void Say(string status)
     {
         _status = status;
@@ -365,6 +422,15 @@ public sealed class Controller(
         }
         // Nothing to read where a window seemed to be: next time look again rather than read again.
         if (item == null && grid.Kind == GridKind.Window) _scan = _scan?.Where(s => s.Grid != grid).ToList() is { Count: > 0 } rest ? rest : null;
+        // Nothing was copied, but the picture of this very press shows something there still: what an earlier press read will do.
+        if (item == null && settings.ScanWithFirstItem && !_stale && grid.Kind != GridKind.Window && _scan?.FirstOrDefault(s => s.Grid == grid)?.Cells[cell.X, cell.Y] is not CellClass.Empty and not CellClass.Hidden
+            && _tags.Find(t => t.Grid == grid.Kind && t.Cells.Contains(cell) && t.Verdict is not (Verdict.Stash or Verdict.Value)) is { } earlier)
+        {
+            _status = _withPrice ? $"Price for {earlier.Item.Name}, as it was read before" : NothingCopied;
+            Redraw();
+            if (_withPrice) Labelled?.Invoke(earlier, true);
+            return;
+        }
         // The same item again: it stays the same label, so a price found or still on its way isn't lost.
         var before = item == null ? null : _tags.Find(t => t.Grid == grid.Kind && t.Cells.Contains(cell) && t.Item.SameAs(item));
         if (before != null) item = before.Item;
@@ -373,6 +439,17 @@ public sealed class Controller(
         _tags.RemoveAll(t => t.Grid == grid.Kind && t.Cells.Contains(cell));
         var score = item == null ? null : FilterEngine.Evaluate(item, filters());
         if (item != null) LastItem = item;
+        if (item != null && score == null && HasExchange(item))
+        {
+            // The same two slips as with gear: nothing there, or the mouse was on its way to the next slot.
+            var empty = grid.Kind != GridKind.Window && !_stale && _scan?.FirstOrDefault(s => s.Grid == grid)?.Cells[cell.X, cell.Y] == CellClass.Empty;
+            var gone = !empty && _copiedAt is { } then2 && grid.CellAt(then2) != cell;
+            if (!empty && !gone) _tags.Add(new Tag(grid.Kind, new Rectangle(cell, new Size(1, 1)), Verdict.Value, false, item, before?.Price ?? "..."));
+            _status = gone ? "The mouse moved on too soon: press again" : empty ? "That slot is empty: hover the item, then press" : $"Looking up {item.Name}";
+            Redraw();
+            if (!empty && !gone) Exchanged?.Invoke(item);
+            return;
+        }
         // The game copies whatever the mouse is on by then. Pressed just before reaching an item, that is the item next door.
         var nothing = score != null && grid.Kind != GridKind.Window && !_stale && _scan?.FirstOrDefault(s => s.Grid == grid) is { } seen && seen.Cells[cell.X, cell.Y] == CellClass.Empty;
         var left = score != null && !nothing && _copiedAt is { } then && grid.CellAt(then) is var there && there != cell
@@ -388,7 +465,7 @@ public sealed class Controller(
             : !placed ? $"{item!.Name} doesn't fit that slot: {(settings.ScanWithFirstItem ? "press again" : "scan again, off the items")}"
             : score != null ? $"{score.Verdict}: {item!.Name} ({score.Reason})"
             : item != null ? "Not gear: no tag"
-            : "No item there";
+            : _scan?.FirstOrDefault(s => s.Grid == grid)?.Cells[cell.X, cell.Y] is CellClass.Normal or CellClass.Hover ? NothingCopied : "No item there";
         Redraw();
         if (placed && item != null && _tags.Find(t => ReferenceEquals(t.Item, item)) is { } tag) Labelled?.Invoke(tag, _withPrice);
     }
@@ -410,9 +487,11 @@ public sealed class Controller(
         _tags.RemoveAll(t => t.Grid == grid.Kind && t.Cells.Contains(cell));
         _tags.Add(new Tag(grid.Kind, new Rectangle(cell, new Size(1, 1)), Verdict.Stash, false, item));
         _refused = null;
+        if (HasExchange(item)) _tags[^1] = _tags[^1] with { Price = "..." };
         var more = StashKnown();
         _status = $"Stash: {item.Name} ({kind}){(more > 0 ? $", and {more} more" : "")}";
         Redraw();
+        if (HasExchange(item)) Exchanged?.Invoke(item);
         return true;
     }
 
@@ -439,7 +518,7 @@ public sealed class Controller(
     private void ApplyLoose(PointF at, ParsedItem? item)
     {
         var score = item == null ? null : FilterEngine.Evaluate(item, filters());
-        if (item == null || score == null)
+        if (item == null || score == null && !HasExchange(item))
         {
             _noGrid = false;
             if (_status.Length == 0 || item != null) _status = item != null ? "Not gear: no tag" : "No item there";
@@ -461,6 +540,13 @@ public sealed class Controller(
         var before = _tags.Find(t => t.At != null && t.Item.SameAs(item) && t.At.Value.Contains(at));
         // Only labels that are mostly covered by this one: without slots, neighbours can touch.
         _tags.RemoveAll(t => t.At is { } old && RectangleF.Intersect(old, area) is var both && both.Width * both.Height > old.Width * old.Height / 3);
+        if (score == null)
+        {
+            _tags.Add(new Tag(GridKind.Window, default, Verdict.Value, false, item, before?.Price ?? "...") { At = before?.At ?? area });
+            Say($"Looking up {item.Name}");
+            Exchanged?.Invoke(item);
+            return;
+        }
         var tag = new Tag(GridKind.Window, default, score.Verdict, false, before?.Item ?? item) { At = before?.At ?? area };
         if (before?.Worth is { } worth) tag = tag with { Verdict = FilterEngine.Priced(item, filters(), worth) };
         _tags.Add(tag = tag with { Price = before?.Price ?? "", Worth = before?.Worth });
@@ -522,8 +608,7 @@ public sealed class Controller(
         }
         // Anywhere but the stash and inventory it may be a ritual reward or a dealer's item, so the copy goes out too;
         // with no item under the mouse the game simply ignores it.
-        Scan(cursor, settings.ScanWithFirstItem ? SendCopy : null);
-        if (_rewards.Count > 0) return;
+        if (Scan(cursor, settings.ScanWithFirstItem ? SendCopy : null)) return;
         if (settings.ScanWithFirstItem) Await(cursor, size);
     }
 
@@ -650,7 +735,8 @@ public sealed class Controller(
         timeout.Start(settings.CopyTimeoutMs, TimedOut);
     }
 
-    private void Scan(Point? cursor = null, Action? captured = null)
+    /// <returns>True when the picture was all there was to it: rewards or the currency tab, and no item to copy.</returns>
+    private bool Scan(Point? cursor = null, Action? captured = null)
     {
         _stale = false;
         var (before, labels) = (_scan, _tags.ToList());
@@ -664,7 +750,15 @@ public sealed class Controller(
         {
             _status = "Scan failed: couldn't capture the game window";
         }
-        else if (FindRewards(image)) return;
+        else if (FindRewards(image)) return true;
+        else if (FindTotal(image, cursor))
+        {
+            // The inventory beside it is as it was.
+            (_scan, _stale) = (before?.Where(s => s.Grid.Kind == GridKind.Inventory).ToList() is { Count: > 0 } rest ? rest : null, true);
+            if (_scan != null) _tags.AddRange(labels.Where(t => t.Grid == GridKind.Inventory));
+            Redraw(false);
+            return true;
+        }
         else
         {
             captured?.Invoke();
@@ -693,6 +787,7 @@ public sealed class Controller(
             if (StashKnown() is > 0 and var known) _status += $" {known} for your stash tabs.";
         }
         Redraw();
+        return false;
     }
 
     private static string Describe(IReadOnlyList<GridScan> scan)
@@ -708,7 +803,7 @@ public sealed class Controller(
     private void Clear()
     {
         _tags.Clear();
-        _rewards = [];
+        (_rewards, _total, _counted) = ([], "", null);
         _status = "";
         Redraw();
     }
@@ -741,7 +836,7 @@ public sealed class Controller(
             .Where(x => x.Grid != null || x.Tag.At != null)
             .Select(x => new DrawnTag(x.Tag.At ?? x.Grid!.CellRect(x.Tag.Cells.X, x.Tag.Cells.Y, x.Tag.Cells.Width, x.Tag.Cells.Height), x.Tag.Verdict, x.Tag.Red, x.Tag.Price, x.Tag.Grid == GridKind.Window))
             .ToList();
-        _shown = _atMarket || drawn.Count == 0 && _rewards.Count == 0 && _status.Length == 0 ? null : new Scene(size, drawn, _status, StatusAt(grids, size)) { Rewards = _rewards };
+        _shown = _atMarket || drawn.Count == 0 && !ShowsValues && _status.Length == 0 ? null : new Scene(size, drawn, _status, StatusAt(grids, size)) { Rewards = _rewards, Total = _total };
         overlay.Show(_shown);
     }
 

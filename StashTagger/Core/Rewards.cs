@@ -31,7 +31,7 @@ public static class RewardPanel
     private static readonly RectangleF Lines = new(0.045f, 0.137f, 0.47f, 0.535f);
     public const float TextRight = 0.4965f, PanelRight = 0.5075f;
 
-    /// <summary>A quick look at where the first row would be: a light strip with something darker under it.</summary>
+    /// <summary>A quick look at where the first row would be: a light strip with something darker under it. A row with many runes is two or three lines high.</summary>
     public static bool Likely(PixelImage image)
     {
         var h = image.Height;
@@ -44,7 +44,8 @@ public static class RewardPanel
             all.Sort((a, b) => (a.R + a.G + a.B).CompareTo(b.R + b.G + b.B));
             return all[all.Count * 6 / 10]; // past the letters, which are dark
         }
-        var (row, under) = (Typical(0.147, 0.171), Typical(0.1795, 0.1815));
+        var row = Typical(0.147, 0.171);
+        var under = new[] { Typical(0.1795, 0.1815), Typical(0.2105, 0.2125), Typical(0.2415, 0.2435) }.MinBy(c => c.R + c.G + c.B);
         return row.R + row.G + row.B > 1.3 * (under.R + under.G + under.B) && row.R + row.G + row.B > 240
             && row.R >= row.G && row.G > row.B && row.R - row.B is > 8 and < 90;
     }
@@ -146,6 +147,57 @@ public sealed class CurrencyValues(ITradeSite site, Func<DateTime> now)
     {
         var (amount, coin) = divine > 0 && exalted >= divine ? (exalted / divine, "div") : (exalted, "ex");
         return (amount < 0.1 ? "<0.1" : amount.ToString(amount < 10 ? "0.#" : "0", CultureInfo.InvariantCulture)) + " " + coin;
+    }
+
+    // Ten shards make one orb, so a shard is never worth more than a tenth of it, whatever a few odd trades say.
+    private static readonly Dictionary<string, string> Shards = new()
+    {
+        ["Transmutation Shard"] = "Orb of Transmutation", ["Regal Shard"] = "Regal Orb", ["Chance Shard"] = "Orb of Chance", ["Artificer's Shard"] = "Artificer's Orb",
+    };
+
+    /// <summary>What a currency tab is worth, in words. Stacks that couldn't be read or have no known value are counted, never passed over in silence.</summary>
+    public async Task<string> Total(IReadOnlyList<Stack> stacks, string league)
+    {
+        if (await Get(league.Trim(), "Currency") is not { } page) return "No values from poe.ninja right now: try again in a few minutes";
+        double? Each(string name)
+        {
+            double? Listed(string n) => n == "Exalted Orb" ? 1 : page.Values.TryGetValue(Plain(n), out var v) ? v : null;
+            return Shards.TryGetValue(name, out var orb) && Listed(orb) / 10 is { } most ? Math.Min(Listed(name) ?? most, most) : Listed(name);
+        }
+        var worth = stacks.Select(s => s.Count > 0 && s.Name.Length > 0 ? Each(s.Name) * s.Count : null).ToList();
+        var (total, without) = (worth.Sum() ?? 0, worth.Count(w => w == null));
+        var text = "Currency tab: " + (total < 10 ? Text(total, 0) : total.ToString("#,0", CultureInfo.InvariantCulture) + " ex");
+        if (page.Divine > 0 && total >= page.Divine) text += $" ({Text(total, page.Divine)})";
+        return text + (without == 0 ? "" : $", without {without} {(without == 1 ? "stack" : "stacks")} it couldn't count");
+    }
+
+    /// <summary>What one stack is worth on the currency exchange. Its name was copied, so only exactly that name counts.</summary>
+    /// <returns>What to put on the label, or null without a value, and the line to go with it.</returns>
+    public async Task<(string? Shown, string Status)> Of(ParsedItem item, string league)
+    {
+        // Uncut gems have a price for each level.
+        var level = item.Properties.GetValueOrDefault("Level", "").Split(' ')[0];
+        string[] names = level.Length > 0 && !item.Name.Contains("Level") ? [item.Name, $"{item.Name} (Level {level})"] : [item.Name];
+        var count = int.TryParse(item.Properties.GetValueOrDefault("Stack Size", "1").Split('/')[0].Replace(",", "").Replace(".", ""), out var n) && n > 0 ? n : 1;
+        // Where it is most likely listed comes first, so most items need one list. Any other gem isn't traded there.
+        string[] kinds = StashTabs.KindOf(item) switch
+        {
+            "Gems" => [item.Name.StartsWith("Uncut") ? "UncutGems" : "LineageSupportGems"],
+            "Runes and soul cores" => ["Runes", "SoulCores", "Idols", .. Kinds],
+            "Fragments and keys" => ["Fragments", .. Kinds],
+            { } kind when Kinds.Contains(kind) => [kind, .. Kinds],
+            _ => Kinds,
+        };
+        foreach (var kind in kinds.Distinct())
+        {
+            if (await Get(league.Trim(), kind) is not { } page) return ("?", "No values from poe.ninja right now: try again in a few minutes");
+            double? Listed(string name) => name == "Exalted Orb" ? 1 : page.Values.TryGetValue(Plain(name), out var v) ? v : null;
+            if (names.Select(Listed).FirstOrDefault(v => v != null) is not { } each) continue;
+            if (Shards.TryGetValue(item.Name, out var orb) && Listed(orb) / 10 is { } most) each = Math.Min(each, most);
+            var all = Text(each * count, page.Divine);
+            return (all, $"{item.Name}: {all} on the currency exchange{(count > 1 ? $" for {count}, {Text(each, page.Divine)} each" : "")}");
+        }
+        return (null, $"{item.Name}: no known value on the currency exchange");
     }
 
     private async Task<Page?> Get(string league, string kind)

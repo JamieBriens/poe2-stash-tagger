@@ -21,8 +21,9 @@ public static class CopyChord
 
     /// <summary>
     /// A held chord modifier is left to the user (no press, no release of ours). A held modifier that
-    /// isn't part of the chord is released and not pressed again, so nothing can end up stuck down. Alt is the
-    /// exception: the game copies with it held too (more detail), and releasing it would make the next Alt press a plain one.
+    /// isn't part of the chord is released and not pressed again, so nothing can end up stuck down. That goes for Alt too: it pins
+    /// the game's popups, and with more than one of them up the game may copy nothing. It is let go with Ctrl already down, as
+    /// Alt by itself would open a window's menu.
     /// </summary>
     public static IReadOnlyList<KeyStroke> Build(string chord, Func<Keys, bool> held)
     {
@@ -32,6 +33,7 @@ public static class CopyChord
             if (!modifiers.Contains(other) && held(other)) strokes.Add(new(other, false));
         var ours = modifiers.Where(m => !held(m)).ToList();
         strokes.AddRange(ours.Select(m => new KeyStroke(m, true)));
+        if (!modifiers.Contains(Keys.Menu) && held(Keys.Menu)) strokes.Add(new(Keys.Menu, false));
         strokes.Add(new(key, true));
         strokes.Add(new(key, false));
         strokes.AddRange(Enumerable.Reverse(ours).Select(m => new KeyStroke(m, false)));

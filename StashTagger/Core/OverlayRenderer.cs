@@ -13,6 +13,8 @@ public sealed record DrawnTag(RectangleF Area, Verdict Verdict, bool Red, string
 public sealed record Scene(Size Size, IReadOnlyList<DrawnTag> Tags, string Status, PointF StatusAt)
 {
     public IReadOnlyList<Reward> Rewards { get; init; } = [];
+    /// <summary>What the currency tab is worth.</summary>
+    public string Total { get; init; } = "";
 }
 
 /// <summary>Draws a scene into a premultiplied-alpha bitmap the size of the game client area.</summary>
@@ -38,6 +40,7 @@ public static class OverlayRenderer
             DrawPrice(g, tag, area, line, scale);
         }
         foreach (var reward in scene.Rewards) DrawReward(g, reward, scene.Size.Height);
+        DrawTotal(g, scene, scale);
         DrawStatus(g, scene, scale);
         return bitmap;
     }
@@ -91,7 +94,7 @@ public static class OverlayRenderer
         var (full, small) = (Math.Max(9, 13 * scale), Math.Max(7, 9 * scale));
         var fits = Fit(name, width, full);
         if (fits >= small) return (name, fits);
-        var brief = name switch { "Market" => "Mkt", "Check" => "Chk", "Craft" => "Cft", "Disenchant" => "Dis", "Vendor" => "Ven", "Stash" => "Tab", _ => name };
+        var brief = name switch { "Market" => "Mkt", "Check" => "Chk", "Craft" => "Cft", "Disenchant" => "Dis", "Vendor" => "Ven", "Stash" => "Tab", "Value" => "Val", _ => name };
         return (brief, Fit(brief, width, full));
     }
 
@@ -151,6 +154,21 @@ public static class OverlayRenderer
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAlias;
         g.DrawString(reward.Shown, font, reward.Best ? Brushes.Gold : Brushes.White, tag.Left + pad, tag.Top + (tag.Height - wide.Height) / 2, StringFormat.GenericTypographic);
+    }
+
+    /// <summary>In the strip under the stash, where the game shows nothing.</summary>
+    private static void DrawTotal(Graphics g, Scene scene, float scale)
+    {
+        if (scene.Total.Length == 0) return;
+        using var font = WordFont(Math.Max(11, 19 * scale));
+        var wide = g.MeasureString(scene.Total, font, PointF.Empty, StringFormat.GenericTypographic);
+        var tag = Rectangle.Round(new RectangleF(scene.StatusAt.X, scene.StatusAt.Y, wide.Width + 20 * scale, 34 * scale));
+        g.SmoothingMode = SmoothingMode.None;
+        Fill(g, Color.FromArgb(235, 0, 0, 0), tag);
+        Fill(g, Color.Gold, tag, Math.Max(1, (int)Math.Round(1.5 * scale)));
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.AntiAlias;
+        g.DrawString(scene.Total, font, Brushes.Gold, tag.Left + 10 * scale, tag.Top + (tag.Height - wide.Height) / 2, StringFormat.GenericTypographic);
     }
 
     private static void DrawStatus(Graphics g, Scene scene, float scale)

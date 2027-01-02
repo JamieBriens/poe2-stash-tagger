@@ -306,6 +306,56 @@ public class AppTests
         Assert.Equal((shown, verdict, 4), (tag.Price, tag.Verdict, site.Sent)); // one listed lately is too few: searched twice
     }
 
+    /// <summary>The boots that Alt + M4 did nothing on, with two popups of the game's over the inventory.</summary>
+    [PictureFact]
+    public void WhenTheGameCopiesNothingWhatWasReadBeforeIsPriced()
+    {
+        var boots = new Point(1484, 763);
+        var (app, fake, site) = Priced("\"amount\":3,\"currency\":\"divine\"", new TradeOptions { League = "L" });
+        fake.Screen = TestData.Image("compare.png");
+        fake.DrawLabels = true;
+        void Press(TriggerAction action, string? copied)
+        {
+            fake.Clipboard = copied;
+            app.Handle(action, boots);
+            if (copied == null) fake.Elapsed!(); else app.ClipboardChanged();
+        }
+        Press(TriggerAction.TagAndPrice, null);
+        Assert.Equal((0, 0), (app.Tags.Count, site.Sent));
+        Assert.Contains("press again", app.Status);
+        Press(TriggerAction.Tag, Boots);
+        Assert.Equal((new Rectangle(2, 1, 2, 2), ""), (Assert.Single(app.Tags).Cells, app.Tags[0].Price));
+        Press(TriggerAction.Tag, null);
+        Assert.Equal(("", 0), (Assert.Single(app.Tags).Price, site.Sent));
+        var copies = fake.Copies;
+        Press(TriggerAction.TagAndPrice, null);
+        Assert.Equal(("3 div", copies + 1), (Assert.Single(app.Tags).Price, fake.Copies)); // one copy a press, as ever
+        Assert.Contains("Gloom Trail", app.Status);
+    }
+
+    private const string Boots = "Item Class: Boots\nRarity: Rare\nGloom Trail\nBulwark Greaves\n--------\nArmour: 322 (augmented)\n--------\nRequires: Level 65, 86 Str\n--------\nItem Level: 80\n--------\n"
+        + "{ Prefix Modifier \"Fortified\" (Tier: 4) }\n+78(78-98) to Armour\n{ Suffix Modifier \"of the Lion\" (Tier: 5) }\n+19(17-20) to Strength\n"
+        + "{ Suffix Modifier \"of the Volcano\" (Tier: 2) }\n+38(36-40)% to Fire Resistance\n{ Suffix Modifier \"of Shelter\" (Tier: 2) }\n+32(32-37)% of Armour also applies to Elemental Damage\n";
+
+    [PictureFact]
+    public void ReachingTheLimitIsSaid()
+    {
+        var site = new Site(_ => new SiteReply(200, """{"id":"x","result":[],"total":0}""", _ => null));
+        var (app, fake) = App();
+        var at = new DateTime(2027, 1, 2);
+        var said = "";
+        LabelPrices.Start(app, new TradeSearch(site, () => at, time => { said = said.Length == 0 ? app.Status : said; at += time; return Task.CompletedTask; }), () => TestData.Plain, new TradeOptions { League = "L" });
+        fake.Clipboard = TestData.Text("fixtureA.txt");
+        for (var press = 0; press < 12 && !said.Contains("limit"); press++)
+        {
+            fake.Clipboard = TestData.Text("fixtureA.txt").Replace("+40(36-40)%", $"+{20 + press}(36-40)%");
+            app.Handle(TriggerAction.TagAndPrice, CellCentre(2, 0));
+            said = "";
+            app.ClipboardChanged();
+        }
+        Assert.Matches(@"^Price checks are at their limit: the next one goes out in \d+ (s|min)$", said);
+    }
+
     [PictureFact]
     public void OnlyAnAltPressSearchesAndItsPriceStays()
     {
@@ -550,8 +600,8 @@ public class AppTests
         Assert.Single(app.Tags);
 
         app.Handle(TriggerAction.Tag, CellCentre(4, 0));
-        fake.Elapsed!(); // nothing copied: the tag there goes, without a read
-        Assert.Empty(app.Tags);
+        fake.Elapsed!(); // nothing copied, but the picture shows the item is still there: so does its tag, without a read
+        Assert.Single(app.Tags);
         Assert.Equal(2, fake.Reads);
         app.ClipboardChanged(); // late notification
         Assert.Equal(2, fake.Reads);
@@ -626,6 +676,9 @@ public class AppTests
         Assert.DoesNotContain(held, s => s.Key == Keys.ControlKey);
         Assert.Equal(new KeyStroke(Keys.ShiftKey, false), held[0]);
         Assert.DoesNotContain(held, s => s.Key == Keys.ShiftKey && s.Down);
+
+        // With Alt held the game gets what it gets without: Alt pins its popups.
+        Assert.Equal([new(Keys.ControlKey, true), new(Keys.Menu, false), new(Keys.C, true), new(Keys.C, false), new(Keys.ControlKey, false)], CopyChord.Build("Ctrl+C", k => k == Keys.Menu));
     }
 
     [Fact]

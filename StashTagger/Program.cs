@@ -100,7 +100,10 @@ internal static class Program
         {
             WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -9000, Top = -9000, ShowInTaskbar = false, ShowActivated = false,
         };
-        window.ShowUpdates(Updates.Name, Updates.Current.IsTest, _ => { }, () => { });
+        window.Use(new UI.GeneralSettings
+        {
+            Options = new AppOptions(), Settings = new Settings(), Change = (_, _) => { }, Save = () => { }, Version = Updates.Name, ChooseTests = _ => { }, Check = () => { }, OpenFile = () => { },
+        });
         window.Show();
         window.Show(Verdict.Check, 0);
         window.SavePicture(file);

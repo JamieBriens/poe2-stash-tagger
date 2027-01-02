@@ -32,7 +32,9 @@ internal sealed class TrayApp : ApplicationContext
 
     private readonly AppOptions _appOptions = AppOptions.Load();
     private readonly System.Net.Http.HttpClient _web = Updates.Client();
-    private readonly string _keys = "";
+    private readonly Settings _settings = new();
+    private KeySet? _keys;
+    private readonly List<Action> _ticks = []; // the settings window changes the same things as the tray menu
     private UI.Toast? _toast;
     private UI.Toast? _offer;
     private IntPtr _greeted;
@@ -60,18 +62,22 @@ internal sealed class TrayApp : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem($"StashTagger {Updates.Name}") { Enabled = false });
         menu.Items.Add("Filters...", null, (_, _) => OpenFilters());
-        menu.Items.Add("Keys and settings...", null, (_, _) => OpenSettings());
+        menu.Items.Add("Settings...", null, (_, _) => OpenFilters(general: true));
+        menu.Opening += (_, _) => _ticks.ForEach(tick => tick());
         menu.Items.Add(StashMenu());
-        var rewards = new ToolStripMenuItem("Show what expedition stone rewards are worth") { CheckOnClick = true, Checked = _appOptions.RewardValues };
+        var rewards = new ToolStripMenuItem("Show exchange values of gems, currency and expedition rewards") { CheckOnClick = true, Checked = _appOptions.RewardValues };
         rewards.CheckedChanged += (_, _) => { _appOptions.RewardValues = rewards.Checked; _appOptions.Save(); };
+        _ticks.Add(() => rewards.Checked = _appOptions.RewardValues);
         menu.Items.Add(rewards);
         var hints = new ToolStripMenuItem("Show keys beside the mouse") { CheckOnClick = true, Checked = _appOptions.KeyHints };
         hints.CheckedChanged += (_, _) => { _appOptions.KeyHints = hints.Checked; _appOptions.Save(); };
+        _ticks.Add(() => hints.Checked = _appOptions.KeyHints);
         menu.Items.Add(hints);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Check for updates now", null, (_, _) => CheckForUpdates(true));
         var auto = new ToolStripMenuItem("Check for updates when starting") { CheckOnClick = true, Checked = _appOptions.CheckForUpdates };
         auto.CheckedChanged += (_, _) => { _appOptions.CheckForUpdates = auto.Checked; _appOptions.Save(); };
+        _ticks.Add(() => auto.Checked = _appOptions.CheckForUpdates);
         menu.Items.Add(auto);
         var tests = new ToolStripMenuItem("Get test versions too");
         tests.Click += (_, _) => ChooseTests(!_appOptions.WantsTests(Updates.Current));
@@ -92,34 +98,27 @@ internal sealed class TrayApp : ApplicationContext
                 file => FileSystem.DeleteFile(file, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin));
             if (_store.Problems.Count > 0)
                 MessageBox.Show("These filter sets couldn't be read and were left alone:\n\n" + string.Join("\n", _store.Problems), "StashTagger");
-            var settings = Settings.Parse(File.ReadAllText(AppOptions.SettingsFile(AppContext.BaseDirectory, AppOptions.DataFolder)));
-            var tag = KeyName(settings.TagKey);
-            _keys = $"{tag} on an item: label it\nAlt + {tag}: label it with a price\nCtrl + {tag}: market search\nShift + {tag}: filters\n{KeyName(settings.InventoryKey)} (inventory): label currency for stash tabs\n{KeyName(settings.ClearKey)}: clear the labels";
+            var settings = _settings = Settings.Parse(File.ReadAllText(AppOptions.SettingsFile(AppContext.BaseDirectory, AppOptions.DataFolder)));
             CopyChord.Parse(settings.CopyChord);
-            var bindings = new Dictionary<int, TriggerAction>
-            {
-                [InputCodes.Parse(settings.TagKey)] = TriggerAction.Tag,
-                [InputCodes.Parse(settings.ClearKey)] = TriggerAction.Clear,
-                [InputCodes.Parse(settings.ToggleQuadKey)] = TriggerAction.ToggleQuad,
-            };
+            var keys = _keys = KeySet.From(settings);
             var text = new WindowsText();
             var values = new CurrencyValues(_site, () => DateTime.UtcNow);
             values.KeepIn(Kept(ValuesPath), kept => Keep(ValuesPath, kept));
             var controller = _controller = new Controller(new ScreenCapture(_game, () => _hints?.OutOfThePicture()), _clipboard, new CopySender(settings.CopyChord),
                 _overlay, new OneShot(), () => _game.Client.Size, settings, () => _store.Active, new OneShot(),
                 new IconMemory(Kept(IconsPath), text => Keep(IconsPath, text)), _appOptions.HasTab,
-                () => Native.GetCursorPos(out var p) ? new Point(p.X - _game.Client.X, p.Y - _game.Client.Y) : default, () => _appOptions.RewardValues ? text : null);
+                () => Native.GetCursorPos(out var p) ? new Point(p.X - _game.Client.X, p.Y - _game.Client.Y) : default, () => _appOptions.RewardValues ? text : null, () => _appOptions.RewardValues);
             _hints = new HintWindow(_game, p => _trade?.IsMouseOver == true ? null : controller.Under(p), settings.TagKey, settings.ClearKey);
             controller.LookedUp += ShowMarket;
             controller.RewardsFound += async found => await values.Fill(found, _tradeOptions.League, valued => controller.SetRewards(found, valued));
+            controller.TabCounted += async counted => controller.SetTotal(counted, await values.Total(counted, _tradeOptions.League));
+            controller.Exchanged += async item => { var (shown, status) = await values.Of(item, _tradeOptions.League); controller.SetValue(item, shown, status); };
             LabelPrices.Start(controller, _search, () => _store.Active, _tradeOptions);
             _clipboard.Changed += controller.ClipboardChanged;
             _clipboard.Changed += () => _window?.ItemChanged(); // shows the item just read; reads nothing itself
-            var closeKeys = settings.CloseKeys.Select(InputCodes.Parse).ToHashSet();
-            var inventory = string.IsNullOrWhiteSpace(settings.InventoryKey) ? 0 : InputCodes.Parse(settings.InventoryKey);
             var opening = new OneShot();
             var log = new GameLog();
-            _hook = new InputHook(new TriggerState(bindings), _game.IsForeground, (action, screenPoint) =>
+            _hook = new InputHook(new TriggerState(keys.Bindings), _game.IsForeground, (action, screenPoint) =>
                 _overlay.BeginInvoke(() =>
                 {
                     if (!_game.IsForeground()) return;
@@ -134,10 +133,10 @@ internal sealed class TrayApp : ApplicationContext
                     var origin = _game.Client.Location;
                     controller.Handle(action, new Point(screenPoint.X - origin.X, screenPoint.Y - origin.Y));
                 }),
-                closeKeys.Append(inventory).ToHashSet(), // 0 is no key at all
+                Watched(keys),
                 key => _overlay.BeginInvoke(() =>
                 {
-                    if (closeKeys.Contains((int)key)) controller.Closing(key);
+                    if (_keys.Closing.Contains((int)key)) controller.Closing(key);
                     // The one picture for this press, once the panel has stopped moving.
                     else opening.Start(400, () => { _game.Refresh(); controller.InventoryKey(); });
                 }),
@@ -149,7 +148,7 @@ internal sealed class TrayApp : ApplicationContext
                     if (!market && _appOptions is { StashLabels: true, StashLabelsOnClick: true } && controller.MayHaveOpened && log.InTown(_game.Log))
                         opening.Start(800, () => { if (!controller.MayHaveOpened) return; _game.Refresh(); controller.InventoryKey(); });
                 }),
-                () => { if (controller.Rewards.Count > 0) _overlay.BeginInvoke(controller.Leaving); });
+                () => { if (controller.ShowsValues) _overlay.BeginInvoke(controller.Leaving); });
         }
         catch (Exception e)
         {
@@ -184,9 +183,11 @@ internal sealed class TrayApp : ApplicationContext
         var menu = new ToolStripMenuItem("Label currency for stash tabs");
         var on = new ToolStripMenuItem("On") { CheckOnClick = true, Checked = _appOptions.StashLabels };
         on.CheckedChanged += (_, _) => { _appOptions.StashLabels = on.Checked; _appOptions.Save(); };
+        _ticks.Add(() => on.Checked = _appOptions.StashLabels);
         menu.DropDownItems.Add(on);
         var click = new ToolStripMenuItem("Also when a click opens the stash (towns and hideouts)") { CheckOnClick = true, Checked = _appOptions.StashLabelsOnClick };
         click.CheckedChanged += (_, _) => { _appOptions.StashLabelsOnClick = click.Checked; _appOptions.Save(); };
+        _ticks.Add(() => click.Checked = _appOptions.StashLabelsOnClick);
         menu.DropDownItems.Add(click);
         menu.DropDownItems.Add(new ToolStripSeparator());
         menu.DropDownItems.Add(new ToolStripMenuItem("I have a tab for:") { Enabled = false });
@@ -198,6 +199,7 @@ internal sealed class TrayApp : ApplicationContext
                 _appOptions.NoTabFor = [.. (_appOptions.NoTabFor ?? []).Where(k => k != kind), .. one.Checked ? Array.Empty<string>() : [kind]];
                 _appOptions.Save();
             };
+            _ticks.Add(() => one.Checked = _appOptions.NoTabFor?.Contains(kind) != true);
             menu.DropDownItems.Add(one);
         }
         // Several can be ticked in one go.
@@ -205,10 +207,29 @@ internal sealed class TrayApp : ApplicationContext
         return menu;
     }
 
-    private static string KeyName(string key) => key.ToLowerInvariant() switch
+    private string KeyList()
     {
-        "xbutton1" => "Side button", "xbutton2" => "Second side button", "middle" => "Middle button", _ => key,
-    };
+        var tag = KeyChoice.Name(_settings.TagKey);
+        return $"{tag} on an item: label it\nAlt + {tag}: label it with a price\nCtrl + {tag}: market search\nShift + {tag}: filters and settings\n"
+            + (_settings.InventoryKey.Trim().Length == 0 ? "" : $"{KeyChoice.Name(_settings.InventoryKey)} (inventory): label currency for stash tabs\n")
+            + $"{KeyChoice.Name(_settings.ClearKey)}: clear the labels";
+    }
+
+    private static HashSet<int> Watched(KeySet keys) => [.. keys.Closing, keys.Inventory];
+
+    private static string SettingsFile => AppOptions.SettingsFile(AppContext.BaseDirectory, AppOptions.DataFolder);
+
+    /// <summary>Written to settings.json first, then used: what couldn't be kept isn't changed either.</summary>
+    private void Change(string name, object value)
+    {
+        var changed = KeyChoice.Write(File.ReadAllText(SettingsFile), name, value);
+        File.WriteAllText(SettingsFile, changed);
+        // Only this one: other edits to the file wait for a restart, as it says there.
+        typeof(Settings).GetProperties().Single(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).SetValue(_settings, value);
+        var keys = _keys = KeySet.From(_settings);
+        _hook?.Use(new TriggerState(keys.Bindings), Watched(keys));
+        _hints?.UseKeys(_settings.TagKey, _settings.ClearKey);
+    }
 
     /// <summary>A few seconds of "it's on": over the game when it first comes to the front, or on the desktop until then.</summary>
     private void Greet()
@@ -218,7 +239,7 @@ internal sealed class TrayApp : ApplicationContext
         if (_game.Active && _game.Handle != _greeted)
         {
             _greeted = _game.Handle;
-            Pop(new UI.Toast("StashTagger is on", _keys, Disclaimer), new Rectangle(_game.Client.Location, _game.Client.Size), false, 6);
+            Pop(new UI.Toast("StashTagger is on", KeyList(), Disclaimer), new Rectangle(_game.Client.Location, _game.Client.Size), false, 6);
         }
         else if (first)
             Pop(new UI.Toast("StashTagger is running", "It's in the tray, and wakes up when Path of Exile 2 is in front.", Disclaimer),
@@ -235,7 +256,7 @@ internal sealed class TrayApp : ApplicationContext
 
     private void OpenSettings()
     {
-        var file = AppOptions.SettingsFile(AppContext.BaseDirectory, AppOptions.DataFolder);
+        var file = SettingsFile;
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe") { ArgumentList = { file } })?.Dispose();
     }
 
@@ -304,14 +325,18 @@ internal sealed class TrayApp : ApplicationContext
     private bool _closed;
 
     /// <summary>Our own window only: nothing is read and nothing is sent to the game.</summary>
-    private void OpenFilters()
+    private void OpenFilters(bool general = false)
     {
         if (_store == null || _controller == null) return;
         if (_window == null)
         {
             // Opens on the monitor the mouse is on, which is the game's.
             _window = new UI.FilterWindow(_store, () => _controller.LastItem, _controller.FiltersChanged) { Topmost = true };
-            _window.ShowUpdates(Updates.Name, _appOptions.WantsTests(Updates.Current), ChooseTests, () => CheckForUpdates(true));
+            _window.Use(new UI.GeneralSettings
+            {
+                Options = _appOptions, Settings = _settings, Change = Change, Save = _appOptions.Save, Version = Updates.Name,
+                ChooseTests = ChooseTests, Check = () => CheckForUpdates(true), OpenFile = OpenSettings,
+            });
             System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(_window); // typing needs this beside WinForms
             var back = _game.Handle;
             _window.Closed += (_, _) =>
@@ -321,6 +346,7 @@ internal sealed class TrayApp : ApplicationContext
             };
             _window.Show();
         }
+        if (general) _window.Turn(true);
         _window.Activate();
         Native.SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(_window).Handle);
     }
