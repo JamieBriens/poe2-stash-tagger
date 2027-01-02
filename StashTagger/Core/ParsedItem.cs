@@ -6,7 +6,11 @@ public sealed record RollRange(double Min, double Max);
 
 /// <summary>One stat line. Text has the roll ranges stripped.</summary>
 public sealed record ModLine(string Text, ModKind Kind, int? Tier, string? AffixName,
-    IReadOnlyList<double> Values, IReadOnlyList<RollRange> Ranges, int Group);
+    IReadOnlyList<double> Values, IReadOnlyList<RollRange> Ranges, int Group)
+{
+    /// <summary>Stays on the item whatever is done to it, which is often what it sells for.</summary>
+    public bool Fractured { get; init; }
+}
 
 public sealed class ParsedItem
 {

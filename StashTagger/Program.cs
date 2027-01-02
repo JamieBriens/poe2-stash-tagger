@@ -123,6 +123,7 @@ internal static class Program
         });
         if (!done.Wait(TimeSpan.FromMinutes(1))) return 1;
         File.WriteAllLines(report, [.. stats.Where(s => s.Picked).Select(s => $"picked: {s.Name} {s.Min}"), $"problem: {result!.Problem}", $"plainer: {result.Plainer}", $"total: {result.Total}",
+            $"label: {(result.Listings.Count > 0 ? options.Shown(result.Listings, options.Judge(result.Listings, result.Plainer)) + (result.Plainer ? "+" : "") : "none")}",
             .. result.Listings.Select(l => $"{l.Price} [{l.Listed:MM-dd HH:mm}]: {string.Join(", ", l.Mods)}")]);
         return result.Problem == null ? 0 : 1;
     }

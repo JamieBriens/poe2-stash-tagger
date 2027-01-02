@@ -70,6 +70,17 @@ public sealed class TradeOptions
         return At(listings.Count / 2) switch { true => Worth.Check, false => Worth.Little, _ => null };
     }
 
+    /// <summary>
+    /// The cheapest. The usual price too where the cheapest is too low to sell for and that isn't, or the label would seem to
+    /// contradict it, and where it is in a better currency: then the cheapest is likely a bargain or bait.
+    /// </summary>
+    public string Shown(IReadOnlyList<Listing> listings, Worth? worth)
+    {
+        int Rank(Listing l) => l.Currency == "mirror" ? -1 : Array.FindIndex(Coins, c => c.Id == l.Currency) is var i and >= 0 ? i : int.MaxValue;
+        var (cheapest, usual) = (listings[0], listings[listings.Count / 2]);
+        return worth == Worth.Check || (listings.Count >= 3 && worth == Worth.Market && Rank(usual) < Rank(cheapest)) ? $"{cheapest.Price} ~{usual.Price}" : cheapest.Price;
+    }
+
     public bool Wants(Verdict verdict) => AutoPrices == "all" || (AutoPrices != "off" && verdict is (Verdict.Market or Verdict.Check));
 
     public static readonly (string Name, double Min, bool UseMax, double Max, bool Loose, bool OwnMods)[] Modes =
@@ -225,7 +236,7 @@ public static class Trade
             // Already counted in the totals at the top of the item.
             if (armour && !own && Defence.IsMatch(mod.Text)) continue;
             if (weapon && Regex.IsMatch(mod.Text, @"^(\d+% increased (Physical Damage|Attack Speed)|Adds \d+ to \d+ \w+ Damage)$", RegexOptions.IgnoreCase)) continue;
-            if (Find(mod, weapon, armour) is { } row) rows.Add(row);
+            if (Find(mod, item.ItemClass) is { } row) rows.Add(row);
         }
         if (own) Merge(rows);
         Pick(rows, item, all, filters, options);
@@ -247,8 +258,11 @@ public static class Trade
         }
     }
 
-    private static TradeStat? Find(ModLine mod, bool weapon, bool armour)
+    private static TradeStat? Find(ModLine mod, string itemClass)
     {
+        var category = Categories.GetValueOrDefault(itemClass) ?? "";
+        var weapon = category.StartsWith("weapon.");
+        var armour = ArmourClasses.Contains(itemClass, StringComparer.OrdinalIgnoreCase);
         var exact = mod.Text.ToLowerInvariant();
         var template = Regex.Replace(exact, @"[+-]?\d+(?:\.\d+)?", "#");
         if (!Known.TryGetValue(exact, out var entry) && !Known.TryGetValue(template, out entry)) return null;
@@ -256,6 +270,8 @@ public static class Trade
         var local = weapon ? entry.W : armour ? entry.A : null;
         var ids = isImplicit ? entry.I : local != null ? [local] : entry.E;
         if (ids is not { Length: > 0 }) return null;
+        // Rarity of items has one id on gear and another on waystones. Asking for either makes the search too complex for the site.
+        if (ids.Length > 1 && !category.StartsWith("map.") && Known.TryGetValue(template + " in map", out var maps) && ids.Except(maps.E ?? []).ToArray() is { Length: > 0 } gear) ids = gear;
         double? value = entry.N == 1 || mod.Values.Count == 0 ? null : mod.Values.Average();
         return new TradeStat { Name = mod.Text, Ids = ids, Value = value, Implicit = isImplicit, Mods = [mod] };
     }
@@ -299,6 +315,8 @@ public static class Trade
             best.AddRange(candidates.Where(r => r.Worth <= 0 && !r.Implicit && !Dull.Any(d => r.Name.Contains(d, StringComparison.OrdinalIgnoreCase))));
             // The game compares every mod. One left out, and plainer items set the price.
             var most = options.OwnMods && !IsWeapon(item) ? Math.Max(12, options.MostStats) : Math.Max(1, options.MostStats);
+            // The site calls a search too complex when one of its stats has several ids and there are more than five.
+            if (best.Take(most).Any(r => r.Ids.Count > 1)) most = Math.Min(most, 5);
             foreach (var row in best.Take(most)) row.Picked = true;
         }
         SetRanges(rows, options);
@@ -327,9 +345,20 @@ public static class Trade
     /// <summary>
     /// The searches to try one after another until enough is found: what was listed lately, then from any time, and with
     /// fewer stats if the item is one of a kind. What the last one finds is plainer, so the item is worth at least that.
+    /// Two or more fractured mods are what such an item sells for, so those go by themselves as soon as too few are just like it.
     /// </summary>
     public static (string First, IReadOnlyList<string> Wider, string? Plainer) Queries(ParsedItem item, IReadOnlyList<TradeStat> rows, TradeOptions options)
     {
+        var kept = options.OwnMods && item.Rarity == "Rare" && !IsWeapon(item) ? item.Mods.Where(m => m.Fractured).Select(m => Find(m, item.ItemClass)).OfType<TradeStat>().ToList() : [];
+        if (kept.Count > 1 && rows.Count(r => r.Picked) > kept.Count)
+        {
+            var fixedOnes = kept.Select(k => new TradeStat
+            {
+                Name = k.Name, Value = k.Value, Picked = true, Min = k.Value is { } v ? Part(v, options.MinPercent, false) : null,
+                Ids = [.. k.Ids.Select(id => id.Replace("explicit.", "fractured."))],
+            }).ToList();
+            return (Query(item, rows, options, options.RecentFirst), [Query(item, fixedOnes, options)], null);
+        }
         var any = Query(item, rows, options);
         var best = rows.Where(r => r.Picked).OrderByDescending(r => r.Worth).Take(4).ToList();
         var plainer = options.OwnMods && rows.Count(r => r.Picked) > best.Count ? Query(item, best, options, options.RecentFirst) : null;

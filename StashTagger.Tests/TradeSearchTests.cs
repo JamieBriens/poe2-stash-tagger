@@ -91,6 +91,61 @@ public class TradeSearchTests
         Assert.Equal((wider[0], 0), (Trade.Queries(helmet, stats, options).First, Trade.Queries(helmet, stats, options).Wider.Count));
     }
 
+    private const string Fractured = "Item Class: Helmets\nRarity: Rare\nTest Guardian\nMasked Greathelm\n--------\nArmour: 581 (augmented)\n--------\nItem Level: 79\n--------\n"
+        + "+138 to maximum Life (fractured)\n+40% of Armour also applies to Elemental Damage (fractured)\n42% increased Armour\n+37 to maximum Mana\n+29% to Cold Resistance\n"
+        + "+40% to Lightning Resistance\n17% increased Rarity of Items found (desecrated)\n--------\nFractured Item\n";
+
+    [Fact]
+    public void AnItemWithFracturedModsIsComparedByThose()
+    {
+        var helmet = ItemParser.Parse(Fractured)!;
+        Assert.Equal(2, helmet.Mods.Count(m => m.Fractured));
+        var options = TradeOptions.Fresh();
+        var stats = Trade.Stats(helmet, TestData.Filters, options);
+        Assert.Equal(7, stats.Count(s => s.Picked));
+        Assert.All(stats, s => Assert.True(s.Ids.Count <= 1)); // either of two ids is what the site finds too complex
+        var (first, wider, plainer) = Trade.Queries(helmet, stats, options);
+        Assert.Contains("explicit.stat_3917489142", first); // rarity on gear
+        Assert.DoesNotContain("stat_2306002879", first);    // and on waystones
+        Assert.DoesNotContain("fractured.", first);
+        var alike = Assert.Single(wider);
+        Assert.Null(plainer);
+        Assert.Contains("""{"id":"fractured.stat_3299347043","value":{"min":110}}""", alike);
+        Assert.Contains("""{"id":"fractured.stat_3362812763","value":{"min":32}}""", alike);
+        Assert.DoesNotContain("explicit.", alike);
+
+        var one = ItemParser.Parse(Fractured.Replace("Damage (fractured)", "Damage"))!;
+        Assert.DoesNotContain("fractured.", string.Concat(Trade.Queries(one, Trade.Stats(one, TestData.Filters, options), options).Wider));
+    }
+
+    [Theory]
+    [InlineData("alike", null, 2, null)]
+    [InlineData("any", "plain", 2, true)]
+    [InlineData(null, null, 1, null)] // nothing shorter to try: says what is wrong
+    public void ASearchTooComplexForTheSiteIsMadeShorter(string? wider, string? plain, int searches, bool? plainer)
+    {
+        var world = new World();
+        world.Answer = url => !url.Contains("/search/") ? Items()
+            : world.Searches.Count() == 1 ? Reply(400, """{"error":{"code":2,"message":"Query is too complex. Please reduce the amount of filters used."}}""") : Found();
+        var results = new List<TradeResult>();
+        world.Search.Ask(new TradeAsk { Query = "long", Wider = wider == null ? [] : [wider], Plainer = plain, League = "L", Done = results.Add });
+        var result = Assert.Single(results);
+        Assert.Equal((searches, searches == 1, plainer == true), (world.Searches.Count(), result.Problem != null, result.Plainer));
+        if (searches == 2) Assert.Equal(plain ?? wider, world.Sent.Last(s => s.Json != null).Json);
+    }
+
+    [Theory]
+    [InlineData("30 exalted,5 chaos,15 chaos,1 divine,1 divine,1 divine,1 divine,2 divine", "30 ex ~1 div")]
+    [InlineData("1 divine,2 divine,3 divine", "1 div")]
+    [InlineData("2 exalted,1 divine", "2 ex")] // too few to say what is usual
+    [InlineData("2 exalted,3 exalted,40 exalted", "2 ex")]
+    public void TheUsualPriceShowsWhenItIsInABetterCurrency(string listed, string label)
+    {
+        var listings = listed.Split(',').Select(l => l.Split(' ')).Select(l => new Listing(double.Parse(l[0]), l[1], "x", [], null)).ToList();
+        var options = TradeOptions.Fresh();
+        Assert.Equal(label, options.Shown(listings, options.Judge(listings)));
+    }
+
     [Fact]
     public void PlainerListingsCanOnlyMakeAnItemWorthMore()
     {

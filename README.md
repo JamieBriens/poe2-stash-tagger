@@ -171,6 +171,9 @@ Hover an item, hold **Ctrl** and press the **side button** for a window with the
 searched for. Change it and search again, or open the same search on the trade site in your browser.
 
 - **Like the game** searches for every mod of the item, each between 80% and 120% of its roll, as the game's own price check does.
+- An item with two or more **fractured** mods that has fewer than three just like it on sale is compared with others that have the same
+  fractured mods, whatever else is on them.
+- "30 ex ~1 div" is the cheapest and the usual price, shown when the usual one is in a better currency.
 - Listings of the last 3 days go first: a price left from longer ago is often one nobody can buy at. With fewer than three, a
   second search takes any age. If nothing at all is found, a label is priced by the four best mods, shown as "1 ex+": worth at least
   that. Each search counts towards the limits. Turn this off with **Listings of the last 3 days first** in the market window's options.

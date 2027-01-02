@@ -26,12 +26,8 @@ public static class LabelPrices
             Done = result =>
             {
                 var worth = options.Judge(result.Listings, result.Plainer);
-                controller.SetPrice(item, result.Problem != null ? "?" : result.Listings.Count > 0 ? Shown(result.Listings, worth) + (result.Plainer ? "+" : "") : "none", worth);
+                controller.SetPrice(item, result.Problem != null ? "?" : result.Listings.Count > 0 ? options.Shown(result.Listings, worth) + (result.Plainer ? "+" : "") : "none", worth);
             },
         });
     };
-
-    /// <summary>The cheapest. Where that is too low but the usual price isn't, both, or the label would seem to contradict it.</summary>
-    private static string Shown(IReadOnlyList<Listing> listings, Worth? worth) =>
-        worth == Worth.Check ? $"{listings[0].Price} ~{listings[listings.Count / 2].Price}" : listings[0].Price;
 }

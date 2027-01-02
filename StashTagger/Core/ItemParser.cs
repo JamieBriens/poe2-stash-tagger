@@ -116,6 +116,7 @@ public static partial class ItemParser
                 _ => kind,
             };
         }
+        var fractured = marker.Success && marker.Groups[1].Value.Equals("fractured", StringComparison.OrdinalIgnoreCase);
         var dash = line.IndexOf(" — ", StringComparison.Ordinal); // "— Unscalable Value"
         if (dash > 0) line = line[..dash];
         var ranges = Range().Matches(line)
@@ -123,7 +124,7 @@ public static partial class ItemParser
             .ToList();
         var clean = Range().Replace(line, "").Trim();
         var values = Number().Matches(clean).Select(m => Num(m.Value)).ToList();
-        return new ModLine(clean, kind, head.Tier, head.Name, values, ranges, head.Group);
+        return new ModLine(clean, kind, head.Tier, head.Name, values, ranges, head.Group) { Fractured = fractured };
     }
 
     private static double Num(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;

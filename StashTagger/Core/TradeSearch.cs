@@ -30,6 +30,8 @@ public sealed record TradeResult(IReadOnlyList<Listing> Listings, int Total, str
 {
     /// <summary>Found with fewer stats than asked for: the item is worth at least this.</summary>
     public bool Plainer { get; init; }
+    /// <summary>The site won't do a search this long. A shorter one is fine.</summary>
+    public bool TooComplex { get; init; }
 }
 
 public sealed class TradeAsk
@@ -204,6 +206,14 @@ public sealed class TradeSearch(ITradeSite site, Func<DateTime> now, Func<TimeSp
     /// <summary>Hands over what was found, or goes first in the queue again with the next search. That one waits for the limits like any other.</summary>
     private void Settle(TradeAsk ask, TradeResult result)
     {
+        if (result.TooComplex && (ask.Plainer ?? ask.Wider.LastOrDefault()) is { } shorter)
+        {
+            _queue.AddFirst(new TradeAsk
+            {
+                Query = shorter, League = ask.League, Turn = ask.Turn, Wanted = ask.Wanted, Waiting = ask.Waiting, Done = ask.Done, IsPlainer = ask.Plainer != null,
+            });
+            return;
+        }
         if (result.Problem != null && ask.Before is { Listings.Count: > 0 } had) result = had;
         else if (result.Problem == null)
         {
@@ -277,7 +287,8 @@ public sealed class TradeSearch(ITradeSite site, Func<DateTime> now, Func<TimeSp
             string? said = null;
             try { said = (string?)JsonNode.Parse(reply.Body)?["error"]?["message"]; }
             catch (JsonException) { }
-            return (null, Problem("The trade site didn't accept this search" + (said == null ? ". Check the league name." : $": {said}")));
+            return (null, Problem("The trade site didn't accept this search" + (said == null ? ". Check the league name." : $": {said}"))
+                with { TooComplex = said?.Contains("too complex", StringComparison.OrdinalIgnoreCase) == true });
         }
         return (null, Pause(TimeSpan.FromMinutes(5), $"The trade site has a problem ({reply.Status})."));
     }
